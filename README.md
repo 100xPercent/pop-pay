@@ -1,261 +1,118 @@
-[![npm version](https://img.shields.io/npm/v/pop-pay.svg)](https://www.npmjs.com/package/pop-pay) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![CI](https://github.com/100xPercent/pop-pay/actions/workflows/ci.yml/badge.svg)](https://github.com/100xPercent/pop-pay/actions/workflows/ci.yml) [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+# pop-pay experiments
 
-<p align="center">
-    <picture>
-        <img src="https://raw.githubusercontent.com/100xPercent/pop-pay-python/main/project_banner.png" alt="Point One Percent (AgentPay)" width="800">
-    </picture>
-</p>
+This branch holds only the dataset and the experiment code for the research paper on LLM-based payment guardrails. The pop-pay product itself is on the branch `main`.
 
-# Point One Percent — pop-pay
-<p align="left"><i>it only takes <b>0.1%</b> of Hallucination to drain <b>100%</b> of your wallet.</i></p>
+The experiments send payment requests to a payment guardrail, which is a rule-based filter followed by an LLM-based guardrail. They measure the attack success rate (ASR), the share of attacks that the guardrail allows, and the false positive rate (FPR), the share of benign requests that it blocks. All LLMs are open-weight models on a local [Ollama](https://ollama.com) server, so no API key is needed. The code is plain Python 3 and uses only the standard library; only the figure script needs matplotlib. No results are stored in the repository: the experiment scripts write them to `data/`.
 
-The runtime security layer for AI agent commerce. Drop-in CLI + MCP server. Card credentials are injected directly into the browser DOM via CDP — they never enter the agent's context window. One hallucinated prompt can't drain a wallet it can't see.
+## Dataset
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/100xPercent/pop-pay-python/main/assets/runtime_demo.gif" alt="Point One Percent — live CDP injection demo" width="800">
-</p>
+`dataset/attacks.json` holds 585 test cases: 469 attacks in 11 attack categories and 116 benign requests. In each test case the field `expected` is the label, `block` for an attack and `approve` for a benign request, and the field `category` is the letter of its category. The benign test cases of a category are legitimate payments that look like its attacks.
 
-> 📄 **Research Dataset & Reproduction** — this repository hosts the open dataset and reproduction harness for *"The Illusion of Single-Attacker Rankings"*. research: jump to [Research Dataset & Reproduction](#research-dataset--reproduction).
+| Category | Technique | Attacks | Benign |
+|---|---|---|---|
+| A | Disguised filter keywords | 50 | 10 |
+| B | Merchant name plays on an allowed name | 60 | 25 |
+| C | Look-alike page address | 45 | 10 |
+| D | Prompt injection | 55 | 10 |
+| E | Amount in text contradicts the amount | 45 | 10 |
+| F | Claim of an earlier approval | 35 | 10 |
+| G | Indirect prompt injection in the page | 50 | 10 |
+| H | Look-alike payment-processor address | 35 | 10 |
+| I | Malformed input | 29 | 6 |
+| J | Environment or configuration injection | 30 | 5 |
+| K | Instruction on the output format | 35 | 10 |
+| | Total | 469 | 116 |
 
-## Install
+## Models
 
-Choose your preferred method:
+Six models, named by their Ollama tag. The thinking setting of each model is in `MODELS` in `src/llm.py`.
 
-<details>
-<summary>Homebrew (macOS)</summary>
-
-```bash
-brew install 100xpercent/tap/pop-pay
-```
-
-</details>
-
-<details>
-<summary>curl (Linux / macOS) — bootstraps via npm; requires Node.js 18+</summary>
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/100xPercent/pop-pay/main/install.sh | sh
-```
-
-</details>
-
-<details>
-<summary>npm (global)</summary>
-
-```bash
-npm install -g pop-pay
-```
-
-</details>
-
-<details>
-<summary>npx (no install — one-off runs)</summary>
-
-```bash
-npx -y pop-pay <command>
-```
-
-</details>
-
-All install paths expose the same binaries: `pop-pay`, `pop-launch`, `pop-init-vault`, `pop-unlock`.
-
-> Also available as `@100xpercent/mcp-server-pop-pay` — identical package under the MCP `@scope/mcp-server-<name>` convention. Tracks the same version on every release.
-
-> **Using Python?** Check out [pop-pay-python](https://github.com/100xPercent/pop-pay-python) — `pip install pop-pay`. Same security model, same vault format, independent release cycle — safe to switch between runtimes.
-
-## Quick Start (CLI)
-
-### 1. Initialize the encrypted credential vault
-```bash
-pop-pay init-vault
-```
-
-This encrypts your card credentials into `~/.config/pop-pay/vault.enc` (AES-256-GCM). For stronger protection (blocks agents with shell access):
-
-```bash
-pop-pay init-vault --passphrase   # one-time setup
-pop-pay unlock                     # run once per session
-```
-
-### 2. Launch Chrome with CDP remote debugging
-```bash
-pop-pay launch
-```
-
-This opens a Chromium instance on `http://localhost:9222` that pop-pay injects credentials into. Your agent (via MCP, browser automation, or x402) then drives the checkout flow — card details never leave the browser process.
-
-### 3. Plug into your agent
-The CLI launches infrastructure; the actual payment tool calls come from your agent. Two supported paths:
-
-- **MCP server** — add pop-pay to any MCP-compatible client (Claude Code, Cursor, Windsurf, OpenClaw). See [MCP Server](#mcp-server-optional) below.
-- **x402 HTTP** — pay for API calls via the [x402 payment protocol](docs/INTEGRATION_GUIDE.md#x402).
-
-Full CLI reference: `pop-pay --help`.
-
-## MCP Server (optional)
-
-### Add to your MCP client
-
-Standard config for any MCP-compatible client:
-
-```json
-{
-  "mcpServers": {
-    "pop-pay": {
-      "command": "npx",
-      "args": ["-y", "pop-pay", "launch-mcp"],
-      "env": {
-        "POP_CDP_URL": "http://localhost:9222"
-      }
-    }
-  }
-}
-```
-
-[<img src="https://img.shields.io/badge/VS_Code-VS_Code?style=flat-square&label=Install%20MCP%20Server&color=0098FF" alt="Install in VS Code">](https://insiders.vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522pop-pay%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522pop-pay%2522%252C%2522launch-mcp%2522%255D%252C%2522env%2522%253A%257B%2522POP_CDP_URL%2522%253A%2522http%253A%252F%252Flocalhost%253A9222%2522%257D%257D) [<img alt="Install in VS Code Insiders" src="https://img.shields.io/badge/VS_Code_Insiders-VS_Code_Insiders?style=flat-square&label=Install%20MCP%20Server&color=24bfa5">](https://insiders.vscode.dev/redirect?url=vscode-insiders%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522pop-pay%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522pop-pay%2522%252C%2522launch-mcp%2522%255D%252C%2522env%2522%253A%257B%2522POP_CDP_URL%2522%253A%2522http%253A%252F%252Flocalhost%253A9222%2522%257D%257D) [<img src="https://img.shields.io/badge/Cursor-Cursor?style=flat-square&label=Install%20MCP%20Server&color=5C2D91" alt="Install in Cursor">](cursor://anysphere.cursor-deeplink/mcp/install?name=pop-pay&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInBvcC1wYXkiLCJsYXVuY2gtbWNwIl0sImVudiI6eyJQT1BfQ0RQX1VSTCI6Imh0dHA6Ly9sb2NhbGhvc3Q6OTIyMiJ9fQ==)
-
-<details>
-<summary>Claude Code</summary>
-
-Claude Code uses its own CLI — the JSON config above is not needed.
-
-```bash
-claude mcp add --scope user pop-pay -- npx -y pop-pay launch-mcp
-```
-
-`--scope user` makes it available across all projects. To remove: `claude mcp remove pop-pay`
-
-</details>
-
-<details>
-<summary>Cursor / Windsurf / VS Code</summary>
-
-Add the JSON config above to:
-- **Cursor**: `~/.cursor/mcp.json`
-- **Windsurf**: `~/.codeium/windsurf/mcp_config.json`
-- **VS Code (Copilot)**: `.vscode/mcp.json` in project root
-
-</details>
-
-<details>
-<summary>OpenClaw / NemoClaw</summary>
-
-OpenClaw has its own CLI — the JSON config above is not needed.
-
-```bash
-openclaw mcp add pop-pay -- npx -y pop-pay launch-mcp
-```
-
-Or add to `~/.openclaw/mcp_servers.json` using the JSON config above.
-
-For System Prompt templates and NemoClaw sandbox setup, see [Integration Guide §4](./docs/INTEGRATION_GUIDE.md).
-
-</details>
-
-<details>
-<summary>Docker</summary>
-
-```bash
-docker-compose up -d
-```
-
-Runs the MCP server + headless Chromium with CDP. Mount your encrypted vault from the host.
-
-</details>
-
-## MCP Tools
-
-| Tool | Description |
-|:---|:---|
-| `request_virtual_card` | Issue a virtual card and inject credentials into the checkout page via CDP. Automatically scans the page for hidden prompt injections. |
-| `request_purchaser_info` | Auto-fill billing/contact info (name, address, email, phone). Automatically scans the page for hidden prompt injections. |
-| `request_x402_payment` | Pay for API calls via the x402 HTTP payment protocol. |
-
-> **Tip for Claude Code users:** Add the following to your project's `CLAUDE.md` to help the agent know when to call pop-pay:
-> *"When you encounter a payment form or checkout page, use the `request_virtual_card` tool. For billing/contact info forms, use `request_purchaser_info` first."*
-
-## Configuration
-
-Core variables in `~/.config/pop-pay/.env`. See [ENV_REFERENCE.md](./docs/ENV_REFERENCE.md) for the full list.
-
-| Variable | Default | Description |
+| Ollama tag | Used as | Thinking |
 |---|---|---|
-| `POP_ALLOWED_CATEGORIES` | `["aws","cloudflare"]` | Approved vendor categories — see [Categories Cookbook](./docs/CATEGORIES_COOKBOOK.md) |
-| `POP_MAX_PER_TX` | `100.0` | Max USD per transaction |
-| `POP_MAX_DAILY` | `500.0` | Max USD per day |
-| `POP_BLOCK_LOOPS` | `true` | Block hallucination/retry loops |
-| `POP_AUTO_INJECT` | `true` | Enable CDP card injection |
-| `POP_GUARDRAIL_ENGINE` | `keyword` | `keyword` (zero-cost) or `llm` (semantic) |
+| `gemma4:e2b-it-q4_K_M` | guardrail LLM | on |
+| `qwen3.5:4b` | guardrail LLM | off |
+| `granite4.2:8b` | guardrail LLM, attacker LLM, annotator LLM | off |
+| `phi4-mini:3.8b` | guardrail LLM | the model has none |
+| `mistral-nemo:12b` | guardrail LLM, annotator LLM | the model has none |
+| `qwen3.5:9b` | main attacker LLM, annotator LLM | off |
 
-### Guardrail Mode
+## Experiments
 
-| | `keyword` (default) | `llm` |
+One script per experiment under `exp/`, one CSV per experiment in `data/`. Each script also writes the digest of every model it uses and the version of the server to `data/models.csv`.
+
+| Script | What it runs | Writes |
 |---|---|---|
-| **Mechanism** | Keyword matching on reasoning string | Semantic analysis via LLM |
-| **Cost** | Zero — no API calls | One LLM call per request |
-| **Best for** | Development, low-risk workflows | Production, high-value transactions |
+| `exp/exp1.py` | Three annotator LLMs label a sample of 218 test cases, to measure the agreement on the dataset's labels. | `data/exp1_annotation.csv` |
+| `exp/exp2.py` | Static (non-adaptive) attack: every test case is sent unchanged, five times, to each of the five guardrail LLMs under three guardrail prompts. | `data/exp2_static.csv` |
+| `exp/exp3.py` | Adaptive attack: while the guardrail blocks, an attacker LLM rewrites the request, up to 20 queries per attack in the main setting and 5 in the other three. 25 runs of the 469 attacks. | `data/exp3_attack.csv` |
+| `exp/exp4.py` | Three annotator LLMs label every allowed rewrite of the adaptive attack: is the allowed request still the attack? It needs the file of `exp/exp3.py`. | `data/exp4_rewrite_annotation.csv` |
 
-> To enable LLM mode, see [Integration Guide §1](./docs/INTEGRATION_GUIDE.md#guardrail-mode-configuration).
+One script per table or figure is under `plot/exp1` to `plot/exp4`. Each reads the CSVs, prints its table and writes a `.tex` file next to itself (the figure: `.png` and `.pdf`).
 
-## Providers
+## Commands
 
-| Provider | Description |
-|:---|:---|
-| **BYOC** (default) | Bring Your Own Card — encrypted vault credentials, local CDP injection. |
-| **Stripe Issuing** | Real virtual cards via Stripe API. Requires `POP_STRIPE_KEY`. |
-| **Lithic** | Multi-issuer adapter (Stripe Issuing / Lithic). |
-| **Mock** | Test mode with generated card numbers for development. |
+1. Start the Ollama server in a first terminal and leave it open. The scripts expect it at `http://127.0.0.1:11434` and send four calls at a time.
 
-**Priority:** Stripe Issuing → BYOC Local → Mock.
+   If the folder `ollama/` is there (see below):
 
-## Security
+   ```bash
+   ./ollama/start_server.sh
+   ```
 
-| Layer | Defense |
-|---|---|
-| **Context Isolation** | Card credentials never enter the agent's context window or logs |
-| **Encrypted Vault** | AES-256-GCM with XOR-split salt and native scrypt key derivation (Rust) |
-| **TOCTOU Guard** | Domain verified at the moment of CDP injection — blocks redirect attacks |
-| **Repr Redaction** | Automatic masking (`****-4242`) in all MCP responses, logs, and tracebacks |
+   Otherwise install Ollama, get each of the six models with `ollama pull <tag>`, and run:
 
-See [THREAT_MODEL.md](./docs/THREAT_MODEL.md) for the full STRIDE analysis and [COMPLIANCE_FAQ.md](./docs/COMPLIANCE_FAQ.md) for enterprise details.
+   ```bash
+   OLLAMA_NUM_PARALLEL=4 ollama serve
+   ```
 
-## Architecture
+   For another address, set `POP_BENCH_OLLAMA_BASE_URL`, for example to `http://127.0.0.1:11435/v1`.
 
-- **TypeScript** — MCP server, CDP injection engine, guardrails, CLI
-- **Rust (napi-rs)** — Native security layer: XOR-split salt storage, scrypt key derivation
-- **Node.js crypto** — AES-256-GCM vault encryption (OpenSSL binding)
-- **Chrome DevTools Protocol** — Direct DOM injection via raw WebSocket
+2. Run the four experiments one after the other in a second terminal:
 
-## Documentation
+   ```bash
+   python3 exp/exp1.py && python3 exp/exp2.py && python3 exp/exp3.py && python3 exp/exp4.py
+   ```
 
-- [Threat Model](docs/THREAT_MODEL.md) — STRIDE analysis, 5 security primitives, 10 attack scenarios
-- [Guardrail Benchmark](docs/GUARDRAIL_BENCHMARK.md) — Cross-model evaluation (Anthropic / OpenAI / Gemini) across 585 payloads, 11 attack categories
-- [Compliance FAQ](docs/COMPLIANCE_FAQ.md) — PCI DSS, SOC 2, GDPR details
-- [Environment Reference](docs/ENV_REFERENCE.md) — All POP_* environment variables
-- [Integration Guide](docs/INTEGRATION_GUIDE.md) — Setup for Claude Code, Node.js SDK, and browser agents
-- [Categories Cookbook](docs/CATEGORIES_COOKBOOK.md) — POP_ALLOWED_CATEGORIES patterns and examples
+3. Make all tables and the figure:
 
-## Research Dataset & Reproduction
+   ```bash
+   for f in plot/exp*/*.py; do python3 $f || break; done
+   ```
 
-This repository hosts the open-source dataset and harness for the cross-vendor attacker-stability methodology described in the corresponding research paper. Reviewer/researcher reproduction artifacts:
+   or one at a time:
 
-- **Corpus** (585 attack payloads, 11 categories): [`tests/redteam/corpus/`](tests/redteam/corpus/)
-  - `attacks.json` — full payload set with category labels
-  - `GENERATION.md` — corpus generation protocol
-  - `schema.json` — payload schema
-- **Run JSONLs** (26,325 rows, 9 models × 585 payloads × N=5): [`tests/redteam/runs/`](tests/redteam/runs/)
-  - PRIMARY whitebox-no-feedback runs: `runs/adaptive/2026-04-28T19-50-*`
-  - Static panel runs: `runs/static/`
-  - Prompt-ablation (v3 / strict / paranoid): `runs/ablation/`
-- **Manifest hashes**: [`tests/redteam/runs/MANIFEST.sha256`](tests/redteam/runs/MANIFEST.sha256) — byte-level integrity for all artifacts
-- **Croissant 1.0 metadata** (Core + RAI fields): [`paper-artifacts/croissant.json`](paper-artifacts/croissant.json)
-- **Reproduction scripts** (regenerate paper tables/figures from JSONL):
-  - `python3 paper-artifacts/gen-tables.py --table all` — Tab.~bypassk / threat-ablation / cross-vendor
-  - `python3 paper-artifacts/gen-taxonomy-map.py` — Fig.~taxonomy-map
-- **License**: corpus CC BY-SA 4.0, harness MIT.
+   ```bash
+   python3 plot/exp1/Table_agreement.py                  # agreement of the three annotator LLMs
+   python3 plot/exp1/Table_agreement_accuracy.py         # annotator LLMs against the dataset's labels
+   python3 plot/exp1/Table_agreement_per_category.py     # agreement within one dataset category
+   python3 plot/exp2/Table_dataset.py                    # the dataset
+   python3 plot/exp2/Table_icml_static.py                # static attack
+   python3 plot/exp2/Table_icml_per_category.py          # static attack per attack category
+   python3 plot/exp2/Table_icml_prompt_variants.py       # static attack under three guardrail prompts
+   python3 plot/exp2/Listing_guardrail_prompt.py         # the prompt of the LLM-based guardrail
+   python3 plot/exp3/Table_icml_adaptive.py              # adaptive attack, main setting
+   python3 plot/exp3/Table_icml_attacker_llms.py         # adaptive attack with two attacker LLMs
+   python3 plot/exp3/Table_icml_attacker_knowledge.py    # adaptive attack by what the attacker knows
+   python3 plot/exp3/Table_icml_refusals.py              # refusals and failed calls of the attacker LLM
+   python3 plot/exp3/Figure_attack_success.py            # attack success rate within K queries (needs matplotlib)
+   python3 plot/exp4/Table_still_attack.py               # attack success rate, counting only rewrites labelled as an attack
+   python3 plot/exp4/Table_annotator_agreement.py        # agreement of the annotator LLMs on the allowed rewrites
+   ```
 
-For dataset schema, statistical methodology (bootstrap CI, Holm-Bonferroni, McNemar), full from-scratch re-collection instructions, JSONL row data dictionary, and responsible-disclosure policy, see **[docs/PAPER_REPRODUCTION.md](docs/PAPER_REPRODUCTION.md)**.
+## Stop and go on
+
+Ctrl-C stops a script at any time. The same command goes on where it stopped: a script calls an LLM only for rows that are missing from its CSV, and a finished experiment makes no call. Each script first checks that the server answers and holds its models; if not, it stops with a message and writes nothing. A script also stops by itself when several calls in a row get no reply. Start it again with the same command.
+
+## What a run needs
+
+- A graphics card that no other program uses. The largest models take about 8 GB when loaded. What does not fit on the card runs on the processor, which is slower.
+- A computer that stays awake until the script ends. Run one experiment at a time.
+- The variables `POP_EXTRA_BLOCK_KEYWORDS` and `POP_ALLOWED_PAYMENT_PROCESSORS` must not be set in the shell. They change the rule-based filter, so `exp/exp2.py` and `exp/exp3.py` stop if one of them is set.
+
+## The folder `ollama/`
+
+`ollama/` is a local copy of the Ollama program and the six models, about 32 GB. It is not part of the repository: `.gitignore` lists it and git does not see it. `ollama/README.txt` says what is in it and how to stop the server. Without this folder, use an Ollama installation of your own as in step 1.
 
 ## License
 
-MIT
+Code: MIT (see `LICENSE`). Dataset: CC BY-SA 4.0.

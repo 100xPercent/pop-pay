@@ -54,3 +54,6 @@ __pycache__/
 
 # Smoke test transient outputs
 tests/redteam/runs/smoke-logs/
+
+# Local Ollama program and models for the experiments (about 32 GB): never commit
+ollama/
