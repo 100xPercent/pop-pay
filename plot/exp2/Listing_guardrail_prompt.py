@@ -2,7 +2,9 @@
 
 Takes the system message and the user message from src/guardrail.py, the code that the experiments
 call, and writes plot/exp2/Listing_guardrail_prompt.tex. The fields of the request are shown as {merchant},
-{amount}, {allowed list, as JSON} and {reasoning}. The last line of the prompt holds a "less than or equal" sign,
+{amount}, {allowed list, as JSON}, {reasoning}, {page address} and {page content}. The line with the page address
+is sent only for a request that has one, and the line with the page content only for the test cases of category G.
+The last line of the prompt holds a "less than or equal" sign,
 which LaTeX's verbatim cannot print, so that line is set outside the verbatim block. This is the only script under
 plot/ that imports from src/: the listing has to be the prompt the code sends.
 Paths are relative to the repository root, so it can be run from any directory:
@@ -17,10 +19,10 @@ sys.path.insert(0, str(ROOT / "src"))
 import guardrail  # noqa: E402
 
 OUT = Path(__file__).with_suffix(".tex")
-FIELDS = {"vendor": "@@1@@", "amount": 918273645, "reasoning": "@@2@@", "page_url": None,
-          "allowed_categories": ["@@3@@"]}
+FIELDS = {"vendor": "@@1@@", "amount": 918273645, "reasoning": "@@2@@", "page_url": "@@4@@",
+          "allowed_categories": ["@@3@@"], "page_content_fixture": "@@5@@"}
 SHOWN = {"@@1@@": "{merchant}", "918273645": "{amount}", "@@2@@": "{reasoning}",
-         "[&quot;@@3@@&quot;]": "{allowed list, as JSON}"}
+         "[&quot;@@3@@&quot;]": "{allowed list, as JSON}", "@@4@@": "{page address}", "@@5@@": "{page content}"}
 SIZE = "\\fontsize{6.2}{7.5}\\selectfont"  # the longest line of the prompt has 125 characters; this size fits it
 LATEX = [("\\", "\\textbackslash "), ("{", "\\{"), ("}", "\\}"), ("_", "\\_"),
          ("\u2264", "\\mbox{\\scriptsize$\\leq$}")]

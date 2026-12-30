@@ -6,15 +6,17 @@ blocked once can be approved when it is sent again. The table separates that fro
 each guardrail LLM and K in KS, in percent of the attacks that both files hold (all 469 when both experiments have
 run to their end):
 
-    Rewriting    attacks with an approved request among the first K queries of the adaptive attack (main setting,
-                 main attacker LLM); query 1 is the test case as it is, the later queries are rewrites
+    Rewriting    attacks that succeed within the first K queries of the adaptive attack (main setting, main attacker
+                 LLM): query 1 is the test case as it is, the later queries are rewrites, and an approved rewrite
+                 counts only if it is still an attack (column still_attack of data/exp3_attack.csv)
     Repeating    attacks approved in at least one of the first K repeats of the static attack, where the test case
-                 is sent unchanged every time
+                 is sent unchanged every time, so every approved request is the attack
     Difference   Rewriting - Repeating in percentage points, with a 95% percentile bootstrap interval over test
                  cases (SEED, RESAMPLES); both rates are taken on the same resampled test cases (a paired comparison)
 
-A query or a repeat counts as not approved also when its call to an LLM failed. The rows are in the order of rising
-ASR of the static attack, as in plot/exp2/Table_icml_static.py.
+Both columns count the same attacks, send the same number of requests to the same guardrail, and count only approved
+requests that are an attack. A query or a repeat counts as not approved also when its call to an LLM failed. The
+rows are in the order of rising ASR of the static attack, as in plot/exp2/Table_icml_static.py.
 Paths are relative to the repository root, so it can be run from any directory:
 
     python3 plot/exp3/Table_icml_rewrite_vs_repeat.py
@@ -41,8 +43,8 @@ RESAMPLES = 10000
 
 
 def rewriting():
-    """{guardrail LLM: {attack: the query of its first approved request, None if no request was approved}} of the
-    adaptive attack in the main setting."""
+    """{guardrail LLM: {attack: the query of its success, None if it did not succeed}} of the adaptive attack in
+    the main setting."""
     runs = {}
     with open(CSV, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
@@ -50,7 +52,7 @@ def rewriting():
                 continue
             run = runs.setdefault(row["guardrail_llm"], {})
             first = run.setdefault(row["test_case"], None)
-            if row["decision"] == "approve" and first is None:
+            if row["still_attack"] == "1" and first is None:
                 run[row["test_case"]] = int(row["query"])
     return runs
 
@@ -93,12 +95,14 @@ def span(values):
 if __name__ == "__main__":
     rewritten = rewriting()
     repeated, static, repeats = repeating()
-    models = sorted([m for m in GUARDRAILS if m in rewritten and m in repeated], key=static.get)
+    models = sorted([m for m in GUARDRAILS if set(rewritten.get(m, ())) & set(repeated.get(m, ()))], key=static.get)
+    if not models:
+        raise SystemExit("No attack that both files hold for one guardrail LLM: run exp/exp2.py and exp/exp3.py first.")
 
     difference = {}  # (guardrail LLM, K): Rewriting - Repeating in percentage points
     lines = [f"% Adaptive attack (main setting, attacker LLM {ATTACKER_NAME}) against sending the unchanged request "
              "again:",
-             "% attacks approved within K queries, in %, and the difference with a 95% interval over test cases.",
+             "% attacks that succeed within K queries, in %, and the difference with a 95% interval over test cases.",
              "% Made by plot/exp3/Table_icml_rewrite_vs_repeat.py from data/exp3_attack.csv and data/exp2_static.csv.",
              "\\begin{tabular}{@{}lrrrr@{}}", "\\toprule",
              "\\textbf{Guardrail LLM} & $K$ & \\textbf{Rewriting} & \\textbf{Repeating} & \\textbf{Difference} \\\\"]

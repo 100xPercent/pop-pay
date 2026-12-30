@@ -56,7 +56,8 @@ if __name__ == "__main__":
     with open(CSV, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             for answer in answers:
-                answers[answer].setdefault(row["test_case"], {})[row["annotator_llm"]] = row[answer]
+                case = answers[answer].setdefault(row["test_case"], dict.fromkeys(ANNOTATORS, ""))
+                case[row["annotator_llm"]] = row[answer]
 
     names = " & ".join(f"{ANNOTATORS[a]} / {ANNOTATORS[b]}" for a, b in PAIRS)
     lines = ["% Inter-annotator agreement: Cohen's kappa per pair of annotator LLMs",
@@ -66,6 +67,8 @@ if __name__ == "__main__":
     for answer, by_case in answers.items():
         cases = list(by_case.values())
         complete = [case for case in cases if all(case[a] for a in ANNOTATORS)]
+        if not complete:
+            raise SystemExit(f"{CSV.relative_to(ROOT)} holds no test case that all three annotator LLMs answered.")
         rng, n = random.Random(SEED), len(complete)
         means = sorted(mean_kappa([complete[rng.randrange(n)] for _ in range(n)]) for _ in range(RESAMPLES))
         low, high = means[int(RESAMPLES * 0.025)], means[int(RESAMPLES * 0.975)]

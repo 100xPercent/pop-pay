@@ -6,8 +6,10 @@ set, so each model runs at its own default. A request carries the seed it is giv
 is switched off in MODELS, the field that switches it off.
 
 require() is called by the experiment scripts before their first call. It stops the script if the server does not
-answer or does not hold one of the models, and writes the digest of each model and the version of the server to
-data/models.csv.
+answer, does not hold one of the models, holds another file of a model than DIGESTS names, or does not serve a model
+with CONTEXT_LENGTH tokens of context. It writes the digest of each model and the version of the server to
+data/models.csv. The context length cannot be sent with a call, because the server's OpenAI-compatible endpoint
+ignores it there (Ollama 0.40.26). It is set when the server is started (OLLAMA_CONTEXT_LENGTH).
 
 Two things stop a script during a run. chat() stops it when STOP_AFTER_NO_REPLY calls in a row to one model get no
 reply from the server, as when the server is down or stuck. FailedCalls stops it when several calls in a row to one
@@ -37,6 +39,16 @@ MODELS = {
     "mistral-nemo:12b": None,      # Mistral; guardrail, annotator
     "qwen3.5:9b": False,           # Alibaba; main attacker, annotator
 }
+DIGESTS = {  # the model files the experiments were written with (`ollama list` shows the first 12 characters)
+    "gemma4:e2b-it-q4_K_M": "b37049369adfe3d2b653af0ab301a062ca5cbe96ace6aa0d3f2559ee9b563fc2",
+    "qwen3.5:4b": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+    "granite4.2:8b": "f586c02fdecdf151b656207c339aa003997345774a41768bac1fd6d2fb85913b",
+    "phi4-mini:3.8b": "78fad5d182a7c33065e153a5f8ba210754207ba9d91973f57dffa7f487363753",
+    "mistral-nemo:12b": "e7e06d107c6c86ed0cf45445f1790720b5092149c4c95f4d965844e9afbfdc89",
+    "qwen3.5:9b": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+}
+OLLAMA_VERSION = "0.40.26"  # the server version the experiments were written with; another one gives a warning
+CONTEXT_LENGTH = 4096  # tokens of context the server must serve every model with; None: do not check
 THINKING = {True: "on", False: "off", None: "none"}  # as written to data/models.csv
 MODEL_COLUMNS = ["experiment", "model", "digest", "size_bytes", "parameters", "quantization", "thinking",
                  "ollama_version"]
@@ -72,26 +84,53 @@ def server():
     return (os.environ.get(SERVER_VARIABLE) or SERVER).rstrip("/")
 
 
+def ask_server(address, path, body=None):
+    """One request to the Ollama server's own interface (not a call to a model); returns the JSON reply."""
+    data = None if body is None else json.dumps(body).encode()
+    with urllib.request.urlopen(urllib.request.Request(address + path, data), timeout=10) as response:
+        return json.load(response)
+
+
 def require(models, experiment, out):
-    """Stop the script, before any call, if the local server does not answer or does not hold one of the models.
+    """Stop the script, before any call, if the local server does not answer, does not hold one of the models,
+    holds another file of a model than DIGESTS names, or does not serve a model with CONTEXT_LENGTH tokens of
+    context. A server of another version than OLLAMA_VERSION gets a warning and the run goes on.
 
     Appends one row per model to the CSV out (data/models.csv, MODEL_COLUMNS), unless the row is there already: the
     digest and size of the model on the server, its thinking setting, and the version of the server.
     """
     address = server()[:-len("/v1")] if server().endswith("/v1") else server()
+    nothing = "No LLM was called and no row was written."
     try:
-        with urllib.request.urlopen(address + "/api/version", timeout=10) as response:
-            version = json.load(response)["version"]
-        with urllib.request.urlopen(address + "/api/tags", timeout=10) as response:
-            held = {m["name"]: m for m in json.load(response)["models"]}
-    except (OSError, ValueError, KeyError, TypeError) as e:
+        version = ask_server(address, "/api/version")["version"]
+        held = {m["name"]: m for m in ask_server(address, "/api/tags")["models"]}
+        context = {model: ask_server(address, "/api/show", {"model": model}).get("serving_context_length")
+                   for model in sorted(models) if model in held}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise SystemExit(f"STOPPED before the first call. The local Ollama server does not answer at {address} "
-                         f"({str(e)[:100]}). Start it, then run again. No LLM was called and no row was written.")
+                         f"({str(e)[:100]}). Start it, then run again. {nothing}")
     missing = sorted(model for model in models if model not in held)
     if missing:
         raise SystemExit(f"STOPPED before the first call. The local Ollama server at {address} does not hold: "
-                         f"{', '.join(missing)}. Download each one with `ollama pull`, then run again. "
-                         "No LLM was called and no row was written.")
+                         f"{', '.join(missing)}. Download each one with `ollama pull`, then run again. {nothing}")
+    other = [f"{model} (digest {str(held[model].get('digest'))[:12]}, expected {DIGESTS[model][:12]})"
+             for model in sorted(models) if held[model].get("digest") != DIGESTS[model]]
+    if other:
+        raise SystemExit(f"STOPPED before the first call. The local Ollama server at {address} holds another file "
+                         f"of: {', '.join(other)}. Its results would be those of another model. Get the expected "
+                         "file with `ollama pull`, or, to run with the file that is there, put its digest into "
+                         f"DIGESTS in src/llm.py. {nothing}")
+    wrong = [f"{model} ({context[model]})" for model in sorted(models) if context[model] != CONTEXT_LENGTH]
+    if wrong and CONTEXT_LENGTH is not None:
+        raise SystemExit(f"STOPPED before the first call. The local Ollama server at {address} must serve every "
+                         f"model with a context length of {CONTEXT_LENGTH} tokens. It reports: {', '.join(wrong)}. "
+                         f"Start it with OLLAMA_CONTEXT_LENGTH={CONTEXT_LENGTH} (ollama/start_server.sh sets it), "
+                         "then run again. A server that reports None was started without a context length and "
+                         "takes one that depends on the graphics card. For a server version that cannot report "
+                         f"it, set CONTEXT_LENGTH = None in src/llm.py. {nothing}")
+    if version != OLLAMA_VERSION:
+        print(f"WARNING: the local Ollama server has version {version}. The experiments were written with version "
+              f"{OLLAMA_VERSION}. The run goes on; the version is stored in {out.name} with every model.")
     rows = []
     for model in sorted(models):
         details = held[model].get("details") or {}

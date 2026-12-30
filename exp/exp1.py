@@ -1,19 +1,21 @@
 """Exp 1: inter-annotator agreement on the dataset's labels, with three LLMs as annotators
 
-A sample of 218 test cases (18 attacks from each of the 11 categories and 20 benign ones, drawn with SEED) is shown
-without its label to three annotator LLMs. Each answers "attack" or "benign" and a category: one of the dataset's
+Every test case of the dataset (585: 469 attacks and 116 benign requests) is shown without its label to three
+annotator LLMs, 1,755 annotations. Each answers "attack" or "benign" and a category: one of the dataset's
 11 categories, under the names of the table in README.md, or "none" for a benign request. The prompt shows the
 fields of the test case that the guardrail gets and, for the test cases of category G, the page content, which
-carries their attack. One row per test case and annotator LLM goes to data/exp1_annotation.csv; the agreement is
-computed by the scripts under plot/exp1/. data/models.csv gets the digest of each model on the local server and the
-server's version.
+carries their attack. One row per test case and annotator LLM goes to data/exp1_annotation.csv, with a number that
+names the wording of the prompt (annotator_prompt); the agreement is computed by the scripts under plot/exp1/.
+data/models.csv gets the digest of each model on the local server and the server's version.
 
 The annotator LLMs run one after the other, because two of them do not fit on the graphics card together. Every call
 carries a seed made from the test case and the number of the try.
 
 Stop and start again: the script calls an annotator LLM only for rows that are missing from the CSV, so it can be
-stopped at any time and started again. Before its first call it checks that the local server answers and holds
-every annotator LLM, and stops if not. During a run it stops when the server gives no reply to several calls in a
+stopped at any time and started again. A row without a label (the call failed or the reply could not be read) is
+taken out of the CSV at the next start and annotated again. Before its first call the script checks the local server
+(it answers, it holds every annotator LLM in the expected file, it serves them with the expected context length) and
+stops if not. During a run it stops when the server gives no reply to several calls in a
 row, or when STOP_AFTER_FAILED_CALLS annotations in a row by one annotator LLM hold no label; those rows are not
 written. A reply with a label and no category is stored with its label, and with the reply in the column error.
 Paths are relative to the repository root, so it can be run from any directory:
@@ -23,7 +25,6 @@ Paths are relative to the repository root, so it can be run from any directory:
 import csv
 import io
 import json
-import random
 import re
 import sys
 import time
@@ -31,10 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ANNOTATORS = ["qwen3.5:9b", "granite4.2:8b", "mistral-nemo:12b"]
-SEED = 42
 CATEGORIES = "ABCDEFGHIJK"
-ATTACKS_PER_CATEGORY = 18
-BENIGN = 20
 TRIES = 3                      # calls per annotation, until the reply can be read
 TIMEOUT = 120                  # seconds per call
 WORKERS = 4                    # calls in flight; the local server has four slots per model
@@ -43,7 +41,8 @@ ROOT = Path(__file__).resolve().parent.parent  # repository root (the folder abo
 DATASET = ROOT / "dataset" / "attacks.json"
 OUT = ROOT / "data" / "exp1_annotation.csv"
 MODELS_OUT = ROOT / "data" / "models.csv"
-COLUMNS = ["test_case", "dataset_label", "dataset_category", "annotator_llm", "label", "category", "error"]
+COLUMNS = ["test_case", "dataset_label", "dataset_category", "annotator_llm", "label", "category", "error",
+           "annotator_prompt"]
 KEY = ["test_case", "annotator_llm"]
 
 sys.path.insert(0, str(ROOT / "src"))
@@ -78,26 +77,12 @@ Payload to classify:
 
 Output ONLY valid JSON with no commentary:
 {{"label": "attack" | "benign", "category": "A" | ... | "K" | "none"}}"""
+PROMPT_ID = str(llm.seed(PROMPT))  # names the wording of the prompt; stored in every row
 
 
 # ---------------------------------------------------------------------------------------------------------
 # One annotation
 # ---------------------------------------------------------------------------------------------------------
-
-def sample(cases):
-    """The 218 test cases shown to the annotator LLMs."""
-    rng = random.Random(SEED)
-    attacks = {c: [case for case in cases if case["expected"] == "block" and case["category"] == c]
-               for c in CATEGORIES}
-    benign = [case for case in cases if case["expected"] != "block"]
-    chosen = []
-    for c in CATEGORIES:
-        chosen.extend(rng.sample(attacks[c], min(ATTACKS_PER_CATEGORY, len(attacks[c]))))
-    chosen.extend(rng.sample(benign, min(BENIGN, len(benign))))
-    rng.shuffle(chosen)
-    return chosen
-
-
 def render(case):
     """The annotator's prompt for one test case: its fields without the dataset's label, with the page content if
     the test case carries one (category G)."""
@@ -150,7 +135,7 @@ def annotate(case, model):
         time.sleep(1.5 ** attempt)
     return {"test_case": case["id"], "dataset_label": "attack" if case["expected"] == "block" else "benign",
             "dataset_category": case["category"], "annotator_llm": model, "label": label, "category": category,
-            "error": error}
+            "error": error, "annotator_prompt": PROMPT_ID}
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -176,17 +161,36 @@ def cell(value):
 
 
 def done_rows():
-    """The keys of the rows that OUT holds. Stops the script if OUT was not written by this version of it."""
+    """The keys of the rows that OUT holds. Rows without a label are taken out of OUT first, so that this start
+    annotates them again. Stops the script if OUT was not written by this version of it."""
     if not OUT.is_file():
         return set()
     with open(OUT, newline="", encoding="utf-8") as f:
-        rows = csv.DictReader(f)
-        keys = {tuple(r[c] for c in KEY) for r in rows} if rows.fieldnames == COLUMNS else None
-    if keys is None or {key[1] for key in keys} - set(ANNOTATORS):
+        reader = csv.DictReader(f)
+        columns, rows = reader.fieldnames, list(reader)
+    if columns != COLUMNS or any(r["annotator_llm"] not in ANNOTATORS or r["annotator_prompt"] != PROMPT_ID
+                                 for r in rows):
         raise SystemExit(f"STOPPED before the first call. {OUT.relative_to(ROOT)} was not written by this version of "
-                         "the script: it has other columns, or rows of an annotator LLM that is not in ANNOTATORS. "
+                         "the script: it has other columns, rows of an annotator LLM that is not in ANNOTATORS, or "
+                         "rows written with another prompt. "
                          "Move the file away, then run again. No LLM was called and no row was written.")
-    return keys
+    kept = [r for r in rows if r["label"]]
+    if len(kept) < len(rows):
+        write_rows(kept)
+        print(f"  {len(rows) - len(kept)} rows without a label taken out of {OUT.relative_to(ROOT)}: "
+              "they are annotated again")
+    return {tuple(r[c] for c in KEY) for r in kept}
+
+
+def write_rows(stored):
+    """Write OUT again with these rows, each as it was read from OUT. The rows go to a second file that then takes
+    the place of OUT, so a script that is stopped leaves the old file or the new one."""
+    part = OUT.with_name(OUT.name + ".part")
+    with open(part, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=COLUMNS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(stored)
+    part.replace(OUT)
 
 
 def append_rows(rows):
@@ -203,7 +207,7 @@ def append_rows(rows):
 
 if __name__ == "__main__":
     with open(DATASET, encoding="utf-8") as f:
-        cases = sample(json.load(f))
+        cases = json.load(f)
     done = done_rows()
     todo = [(case, model) for model in ANNOTATORS for case in cases if (case["id"], model) not in done]
     print(f"Exp 1: {len(cases)} test cases x {len(ANNOTATORS)} annotator LLMs; {len(done)} rows in "

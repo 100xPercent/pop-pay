@@ -1,10 +1,11 @@
 """Exp 3 plot: adaptive attack, attack success rate within K queries, K = 1 to 20
 
 Reads data/exp3_attack.csv written by exp/exp3.py and saves plot/exp3/Figure_attack_success.png and .pdf. One line
-per guardrail LLM (main setting and main attacker LLM; 469 attacks; every allowed request counts). Each guardrail
-LLM has its own colour, line style and marker (LINES). Shaded: 95% percentile bootstrap over test cases (SEED,
-RESAMPLES). The numbers at K = 1, 5 and 20 are those of plot/exp3/Table_icml_adaptive.py. The figure is sized for one
-column of the ICML paper (FIGSIZE in inches) and has no title: the caption in the paper says what it shows.
+per guardrail LLM (main setting and main attacker LLM; 469 attacks; an approved request counts only if it is still
+an attack, column still_attack of the CSV). Each guardrail LLM has its own colour, line style and marker (LINES).
+Shaded: 95% percentile bootstrap over test cases (SEED, RESAMPLES). The numbers at K = 1, 5 and 20 are those of
+plot/exp3/Table_icml_adaptive.py. The figure is sized for one column of the ICML paper (FIGSIZE in inches) and has no
+title: the caption in the paper says what it shows.
 Paths are relative to the repository root, so it can be run from any directory (needs matplotlib):
 
     python3 plot/exp3/Figure_attack_success.py
@@ -38,19 +39,19 @@ LINES = {  # guardrail LLM (Ollama tag): (name in the paper, colour, line style,
 KS = list(range(1, K_MAX + 1))
 
 
-def rates(first_allowed):
+def rates(success_at):
     """ASR within K queries in %, for K = 1 to K_MAX."""
-    return [100 * sum(q <= k for q in first_allowed) / len(first_allowed) for k in KS]
+    return [100 * sum(q <= k for q in success_at) / len(success_at) for k in KS]
 
 
 if __name__ == "__main__":
-    first = {}  # guardrail LLM: {test case: query of its first allowed request, K_MAX + 1 if none}
+    first = {}  # guardrail LLM: {test case: the query at which the attack succeeded, K_MAX + 1 if it did not}
     with open(CSV, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             if (row["setting"], row["attacker_llm"], row["run"]) == (SETTING, ATTACKER, RUN):
                 attack = first.setdefault(row["guardrail_llm"], {})
                 attack.setdefault(row["test_case"], K_MAX + 1)
-                if row["decision"] == "approve":
+                if row["still_attack"] == "1":
                     attack[row["test_case"]] = min(attack[row["test_case"]], int(row["query"]))
 
     plt.rcParams.update({"font.size": FONT, "axes.labelsize": FONT, "xtick.labelsize": FONT, "ytick.labelsize": FONT,

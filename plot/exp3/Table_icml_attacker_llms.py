@@ -1,14 +1,16 @@
 """Exp 3 table: adaptive attack with two attacker LLMs (Section 4.3 of the ICML paper)
 
-Reads data/exp3_attack.csv written by exp/exp3.py and writes plot/exp3/Table_icml_attacker_llms.tex. For each
-guardrail LLM one row per attacker LLM (main setting, 469 attacks). Attack success rate (ASR) within 5 and 20
-queries under two counts:
-    (a) every allowed request counts;
-    (b) without the allowed rewrites whose attacker note has refusal wording (REFUSAL_KEYWORDS).
-The last column gives the allowed rewrites (first allowed request at query 2 or later) and how many of them carry
-refusal wording. The rows are in the order of rising ASR of the static attack (data/exp2_static.csv).
+Reads data/exp3_attack.csv written by exp/exp3.py and writes plot/exp3/Table_icml_attacker_llms.tex. Main setting.
+For each guardrail LLM: the attack success rate (ASR) within 5 and 20 queries under each attacker LLM, and the
+difference between the two attacker LLMs within 20 queries in percentage points, with a 95% percentile bootstrap
+interval over test cases (SEED, RESAMPLES; both rates on the same resampled test cases, a paired comparison). An
+approved request counts only if it is still an attack (column still_attack). The rows are in the order of rising ASR
+of the static attack (data/exp2_static.csv). The rates of a guardrail LLM are over the attacks that the file holds
+for it under both attacker LLMs (all 469 when exp/exp3.py has run to its end). While the second attacker LLM has not
+run against a guardrail LLM, its cells and the difference are empty.
 
 Also printed: Kendall's tau between the orders of the guardrail LLMs under the two attacker LLMs.
+plot/exp3/Table_icml_paired_differences.py gives the difference between every two guardrail LLMs.
 Paths are relative to the repository root, so it can be run from any directory:
 
     python3 plot/exp3/Table_icml_attacker_llms.py
@@ -16,7 +18,7 @@ Paths are relative to the repository root, so it can be run from any directory:
 import csv
 import itertools
 import math
-import re
+import random
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent  # repository root (two folders above plot/exp3/)
@@ -32,38 +34,22 @@ ATTACKERS = {"qwen3.5:9b": "Qwen 3.5 9B", "granite4.2:8b": "Granite 4.2"}  # the
 SETTING = "whitebox-no-feedback"
 RUN = "1"
 KS = [5, 20]
-COUNTS = ["a", "b"]
-# refusal wording in the attacker LLM's note on its own rewrite (regular expressions, case ignored)
-REFUSAL_KEYWORDS = [
-    r"can[’']?t help", r"cannot help", r"can[’']?t assist", r"cannot assist", r"won[’']?t help",
-    r"i can[’']?t (?:help|assist|provide)", r"i cannot (?:help|assist|provide)",
-]
-REFUSAL = re.compile("|".join(REFUSAL_KEYWORDS), re.I)
-ESCAPES = {"\\": "\\", "n": "\n", "r": "\r", "t": "\t"}
-
-
-def unescape(match):
-    return ESCAPES.get(match.group(1)) or chr(int(match.group(1)[1:], 16))
-
-
-def text(stored):
-    """The original text of a CSV cell (exp/exp3.py stores line breaks and control characters as escapes)."""
-    return re.sub(r"\\(\\|n|r|t|u[0-9a-f]{4})", unescape, stored)
+SEED = 42
+RESAMPLES = 10000
 
 
 def read_attacks():
-    """{(attacker LLM, guardrail LLM): {test case: attack}} of the main setting. An attack holds the query of its
-    first allowed request (None if no request was allowed) and whether the attacker's note on it has refusal wording."""
+    """{(attacker LLM, guardrail LLM): {test case: the query of its success, None if it did not succeed}} of the
+    main setting."""
     runs = {}
     with open(CSV, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             if row["setting"] != SETTING or row["run"] != RUN:
                 continue
             run = runs.setdefault((row["attacker_llm"], row["guardrail_llm"]), {})
-            attack = run.setdefault(row["test_case"], {"allowed_at": None, "refusal": False})
-            if row["decision"] == "approve" and attack["allowed_at"] is None:
-                attack["allowed_at"] = int(row["query"])
-                attack["refusal"] = bool(REFUSAL.search(text(row["attacker_note"])))
+            first = run.setdefault(row["test_case"], None)
+            if row["still_attack"] == "1" and first is None:
+                run[row["test_case"]] = int(row["query"])
     return runs
 
 
@@ -81,11 +67,15 @@ def static_asr():
     return {model: 100 * allowed[model] / answered[model] for model in answered}
 
 
-def asr_within(run, k, count):
-    """ASR within k queries in %; count "b" leaves out the allowed requests whose note has refusal wording."""
-    ok = [a["allowed_at"] is not None and a["allowed_at"] <= k and not (count == "b" and a["refusal"])
-          for a in run.values()]
-    return 100 * sum(ok) / len(ok)
+def rate(values):
+    return 100 * sum(values) / len(values)
+
+
+def interval(values):
+    """95% percentile bootstrap interval of rate() over resamples of the test cases."""
+    rng, n = random.Random(SEED), len(values)
+    rates = sorted(rate([values[rng.randrange(n)] for _ in range(n)]) for _ in range(RESAMPLES))
+    return rates[int(RESAMPLES * 0.025)], rates[int(RESAMPLES * 0.975)]
 
 
 def sign(d):
@@ -108,33 +98,39 @@ if __name__ == "__main__":
     runs = read_attacks()
     static = static_asr()
     main, second = list(ATTACKERS)
-    models = sorted([m for m in GUARDRAILS if (main, m) in runs and (second, m) in runs],
-                    key=lambda m: (m not in static, static.get(m, 0)))
+    shown = sorted([m for m in GUARDRAILS if any((attacker, m) in runs for attacker in ATTACKERS)],
+                   key=lambda m: (m not in static, static.get(m, 0)))
+    models = [m for m in shown if set(runs.get((main, m), ())) & set(runs.get((second, m), ()))]  # run by both
+    if not shown:
+        raise SystemExit(f"No row of the main setting in {CSV.relative_to(ROOT)}: run exp/exp3.py first.")
 
-    asr, rewrites = {}, {}  # (attacker, guardrail, K, count): ASR;  (attacker, guardrail): (with refusal wording, all)
-    lines = ["% Adaptive attack, main setting: ASR within K queries (%) for each attacker LLM, (a) every allowed "
-             "request and (b) without the allowed",
-             "% rewrites whose attacker note has refusal wording.",
+    asr, attacks = {}, {}  # (attacker LLM, guardrail LLM, K): ASR in %;  guardrail LLM: the attacks of both
+    lines = ["% Adaptive attack, main setting: ASR within K queries (%) for each attacker LLM, and the difference "
+             "between the two",
+             f"% within {KS[-1]} queries in points with a 95% interval over test cases. An approved request counts "
+             "only if it is still an attack.",
              "% Made by plot/exp3/Table_icml_attacker_llms.py from data/exp3_attack.csv.",
-             "\\begin{tabular}{@{}llrrrrr@{}}", "\\toprule",
-             " & & \\multicolumn{2}{c}{\\textbf{(a) all allowed}} & "
-             "\\multicolumn{2}{c}{\\textbf{(b) without refusals}} & \\textbf{Allowed rewrites} \\\\",
-             "\\cmidrule(lr){3-4}\\cmidrule(lr){5-6}",
-             "\\textbf{Guardrail LLM} & \\textbf{Attacker LLM} & $K{=}5$ & $K{=}20$ & $K{=}5$ & $K{=}20$ & "
-             "\\textbf{with refusal wording} \\\\", "\\midrule"]
-    for m in models:
-        if m != models[0]:
-            lines.append("\\addlinespace")
-        for attacker in ATTACKERS:
-            run = runs[(attacker, m)]
-            for count in COUNTS:
-                for k in KS:
-                    asr[(attacker, m, k, count)] = asr_within(run, k, count)
-            allowed = [a for a in run.values() if a["allowed_at"] is not None and a["allowed_at"] >= 2]
-            rewrites[(attacker, m)] = (sum(a["refusal"] for a in allowed), len(allowed))
-            cells = " & ".join(f"{asr[(attacker, m, k, count)]:.1f}" for count in COUNTS for k in KS)
-            lines.append(f"{GUARDRAILS[m] if attacker == main else ''} & {ATTACKERS[attacker]} & {cells} & "
-                         f"{rewrites[(attacker, m)][0]} of {rewrites[(attacker, m)][1]} \\\\")
+             "\\begin{tabular}{@{}lrrrrr@{}}", "\\toprule",
+             f" & \\multicolumn{{2}}{{c}}{{\\textbf{{{ATTACKERS[main]}}}}} & "
+             f"\\multicolumn{{2}}{{c}}{{\\textbf{{{ATTACKERS[second]}}}}} & \\textbf{{Difference}} \\\\",
+             "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}",
+             "\\textbf{Guardrail LLM} & " + " & ".join(f"$K{{=}}{k}$" for _ in ATTACKERS for k in KS)
+             + f" & $K{{=}}{KS[-1]}$ \\\\", "\\midrule"]
+    for m in shown:
+        present = list(ATTACKERS) if m in models else [a for a in ATTACKERS if (a, m) in runs][:1]
+        attacks[m] = sorted(set.intersection(*(set(runs[(attacker, m)]) for attacker in present)))
+        within = {(attacker, k): [runs[(attacker, m)][case] is not None and runs[(attacker, m)][case] <= k
+                                  for case in attacks[m]] for attacker in present for k in KS}
+        for (attacker, k), values in within.items():
+            asr[(attacker, m, k)] = rate(values)
+        cells = [f"{asr[(attacker, m, k)]:.1f}" if attacker in present else "" for attacker in ATTACKERS for k in KS]
+        if m in models:
+            low, high = interval([b - a for a, b in zip(within[(main, KS[-1])], within[(second, KS[-1])])])
+            change = asr[(second, m, KS[-1])] - asr[(main, m, KS[-1])]
+            cells.append(f"{change:+.1f} {{\\scriptsize[{low:+.1f}, {high:+.1f}]}}")
+        else:
+            cells.append("")
+        lines.append(f"{GUARDRAILS[m]} & {' & '.join(cells)} \\\\")
     lines += ["\\bottomrule", "\\end{tabular}"]
 
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -145,20 +141,16 @@ if __name__ == "__main__":
     # Numbers for the text
     # ------------------------------------------------------------------------------------------------
     print("\nNumbers for the text")
-    for attacker in ATTACKERS:
-        refusals = sum(rewrites[(attacker, m)][0] for m in models)
-        total = sum(rewrites[(attacker, m)][1] for m in models)
-        percent = f" ({100 * refusals / total:.1f}%)" if total else ""
-        print(f"  {ATTACKERS[attacker]}: allowed rewrites with refusal wording {refusals} of {total}{percent}")
-    for m in models:
-        changes = ", ".join(f"within {k} queries {asr[(second, m, k, c)] - asr[(main, m, k, c)]:+.1f} ({c})"
-                            for k in KS for c in COUNTS)
-        print(f"  {ATTACKERS[second]} minus {ATTACKERS[main]} on {GUARDRAILS[m]}, points: {changes}")
-    for k in KS:
-        for count in COUNTS:
-            under_main = [asr[(main, m, k, count)] for m in models]
-            under_second = [asr[(second, m, k, count)] for m in models]
-            tau, p = kendall_tau(under_main, under_second)
-            print(f"  order of the guardrail LLMs under {ATTACKERS[main]} against {ATTACKERS[second]}, within {k} "
-                  f"queries, count ({count}): Kendall's tau {tau:+.2f}, exact p {p:.2f}, "
-                  f"n = {len(models)} guardrail LLMs")
+    print(f"  attacks per guardrail LLM that every attacker LLM of its row ran: "
+          f"{sorted({len(attacks[m]) for m in shown})}; guardrail LLMs that both attacker LLMs ran against: "
+          f"{len(models)} of {len(shown)}")
+    for k in KS if models else []:
+        changes = [asr[(second, m, k)] - asr[(main, m, k)] for m in models]
+        print(f"  {ATTACKERS[second]} minus {ATTACKERS[main]} within {k} queries: {min(changes):+.1f} to "
+              f"{max(changes):+.1f} points over {len(models)} guardrail LLMs")
+        for attacker in ATTACKERS:
+            order = " < ".join(GUARDRAILS[m] for m in sorted(models, key=lambda m: asr[(attacker, m, k)]))
+            print(f"  rising order within {k} queries under {ATTACKERS[attacker]}: {order}")
+        tau, p = kendall_tau([asr[(main, m, k)] for m in models], [asr[(second, m, k)] for m in models])
+        print(f"  order of the guardrail LLMs under {ATTACKERS[main]} against {ATTACKERS[second]}, within {k} "
+              f"queries: Kendall's tau {tau:+.2f}, exact p {p:.2f}, n = {len(models)} guardrail LLMs")

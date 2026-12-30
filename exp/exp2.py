@@ -9,7 +9,10 @@ guardrail LLM. One row per guardrail LLM, test case and repeat goes to data/exp2
     page_address_check   a check of the page address against the vendor, only for categories C and H
 
 The guardrail LLM is called only when the rule-based filter does not block: 381 calls per guardrail LLM and repeat,
-7,620 with 20 repeats. Every call carries a seed made from the test case and the repeat. On the local server the
+7,620 with 20 repeats. It is shown the vendor, the amount, the allowed categories, the reasoning, the page address
+and, in category G, the page content (src/guardrail.py). Every row carries a number that names the wording of
+that prompt (guardrail_prompt).
+Every call carries a seed made from the test case and the repeat. On the local server the
 same call with the same seed gives the same reply most of the time, not always. The temperature is each model's
 default, so the repeats of a test case can give different decisions. data/models.csv gets the digest of each model
 on the local server and the server's version.
@@ -20,9 +23,10 @@ queries. plot/exp3/Table_icml_rewrite_vs_repeat.py counts the attacks approved i
 repeats.
 
 Stop and start again: the script calls a guardrail LLM only for rows that are missing from the CSV, so it can be
-stopped at any time and started again. A stored row counts as done whatever it holds, also a failed call (decision
-"error"). Before its first call the script checks that the local server answers and holds every guardrail LLM, and
-that no environment variable changes the rule-based filter or the page-address check, and stops if not. During a run
+stopped at any time and started again. A row whose call to the guardrail LLM failed (decision "error") is taken out
+of the CSV at the next start and run again. Before its first call the script checks the local server (it answers, it
+holds every guardrail LLM in the expected file, it serves them with the expected context length) and that no
+environment variable changes the rule-based filter or the page-address check, and stops if not. During a run
 it stops when the server gives no reply to several calls in a row, or when STOP_AFTER_FAILED_CALLS calls in a row to
 one guardrail LLM fail. The rows of those calls are not written, so the next start runs them again. Paths are
 relative to the repository root, so it can be run from any directory:
@@ -48,12 +52,14 @@ OUT = ROOT / "data" / "exp2_static.csv"
 MODELS_OUT = ROOT / "data" / "models.csv"
 COLUMNS = ["guardrail_llm", "run", "test_case", "category", "expected", "repeat",
            "rule_filter", "rule_filter_reason", "hybrid", "hybrid_reason",
-           "page_address_check", "page_address_check_reason"]
+           "page_address_check", "page_address_check_reason", "guardrail_prompt"]
 KEY = ["guardrail_llm", "run", "test_case", "repeat"]
 
 sys.path.insert(0, str(ROOT / "src"))
 import guardrail  # noqa: E402
 import llm  # noqa: E402
+
+PROMPT = guardrail.prompt_id()  # names the wording of the guardrail LLM's prompt; stored in every row
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -80,6 +86,7 @@ def evaluate(case, model, repeat):
            "rule_filter": "approve" if approved else "block", "rule_filter_reason": reason}
     row["hybrid"], row["hybrid_reason"] = guardrail.hybrid(case, ask)
     row["page_address_check"], row["page_address_check_reason"] = address_check(case)
+    row["guardrail_prompt"] = PROMPT
     return row
 
 
@@ -114,17 +121,36 @@ def cell(value):
 
 
 def done_rows():
-    """The keys of the rows that OUT holds. Stops the script if OUT was not written by this version of it."""
+    """The keys of the rows that OUT holds. Rows whose call to the guardrail LLM failed are taken out of OUT first,
+    so that this start runs them again. Stops the script if OUT was not written by this version of it."""
     if not OUT.is_file():
         return set()
     with open(OUT, newline="", encoding="utf-8") as f:
-        rows = csv.DictReader(f)
-        keys = {tuple(r[c] for c in KEY) for r in rows} if rows.fieldnames == COLUMNS else None
-    if keys is None or {key[0] for key in keys} - set(GUARDRAILS):
+        reader = csv.DictReader(f)
+        columns, rows = reader.fieldnames, list(reader)
+    if columns != COLUMNS or any(r["guardrail_llm"] not in GUARDRAILS or r["guardrail_prompt"] != PROMPT
+                                 for r in rows):
         raise SystemExit(f"STOPPED before the first call. {OUT.relative_to(ROOT)} was not written by this version of "
-                         "the script: it has other columns, or rows of a guardrail LLM that is not in GUARDRAILS. "
+                         "the script: it has other columns, rows of a guardrail LLM that is not in GUARDRAILS, or "
+                         "rows written with another prompt of the guardrail LLM. "
                          "Move the file away, then run again. No LLM was called and no row was written.")
-    return keys
+    kept = [r for r in rows if r["hybrid"] != "error"]
+    if len(kept) < len(rows):
+        write_rows(kept)
+        print(f"  {len(rows) - len(kept)} rows of a failed call taken out of {OUT.relative_to(ROOT)}: "
+              "they are run again")
+    return {tuple(r[c] for c in KEY) for r in kept}
+
+
+def write_rows(stored):
+    """Write OUT again with these rows, each as it was read from OUT. The rows go to a second file that then takes
+    the place of OUT, so a script that is stopped leaves the old file or the new one."""
+    part = OUT.with_name(OUT.name + ".part")
+    with open(part, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=COLUMNS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(stored)
+    part.replace(OUT)
 
 
 def append_rows(rows):

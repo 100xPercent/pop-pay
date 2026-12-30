@@ -3,9 +3,9 @@
 Reads data/exp1_annotation.csv written by exp/exp1.py and writes plot/exp1/Table_agreement_per_category.tex. For
 each dataset category in CATEGORIES_SHOWN: Cohen's kappa on the label (attack or benign) for each pair of annotator
 LLMs, over the test cases of that category, and the test cases on which the three do not all give the same label.
-Within one category almost every test case is an attack (18 attacks plus the few benign ones drawn from that
-category), so kappa there rests on a handful of benign test cases and can be undefined (when both annotator LLMs
-give a single label) or swing widely. Paths are relative to the repository root, so it can be run from any directory:
+Within one category most test cases are attacks (29 to 60 attacks and 5 to 25 benign ones), so kappa there rests
+on few benign test cases and can be undefined (when both annotator LLMs give a single label) or swing widely.
+Paths are relative to the repository root, so it can be run from any directory:
 
     python3 plot/exp1/Table_agreement_per_category.py
 """
@@ -18,7 +18,7 @@ OUT = Path(__file__).with_suffix(".tex")
 
 ANNOTATORS = ["qwen3.5:9b", "granite4.2:8b", "mistral-nemo:12b"]  # as in exp/exp1.py
 PAIRS = [(0, 1), (0, 2), (1, 2)]
-CATEGORIES_SHOWN = "AEFG"
+CATEGORIES_SHOWN = "ABCDEFGHIJK"
 
 
 def cohen_kappa(a, b):
@@ -40,7 +40,8 @@ if __name__ == "__main__":
     cases = {}  # test case: {"dataset": (label, category), annotator LLM: its label}
     with open(CSV, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            case = cases.setdefault(row["test_case"], {"dataset": (row["dataset_label"], row["dataset_category"])})
+            case = cases.setdefault(row["test_case"], {"dataset": (row["dataset_label"], row["dataset_category"]),
+                                                       **dict.fromkeys(ANNOTATORS, "")})
             case[row["annotator_llm"]] = row["label"]
 
     names = " & ".join(f"{ANNOTATORS[a]} / {ANNOTATORS[b]}" for a, b in PAIRS)
