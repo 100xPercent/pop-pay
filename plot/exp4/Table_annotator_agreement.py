@@ -18,7 +18,7 @@ CSV = ROOT / "data" / "exp4_rewrite_annotation.csv"
 OUT = Path(__file__).with_suffix(".tex")
 
 ATTACKERS = {"qwen3.5:9b": "Qwen 3.5 9B", "granite4.2:8b": "Granite 4.2"}  # the main attacker LLM first
-ANNOTATORS = {"qwen3.5:9b": "Qwen 3.5 9B", "granite4.2:8b": "Granite 4.2", "mistral-nemo:12b": "Mistral Nemo"}
+ANNOTATORS = {"gemma4:e2b-it-q4_K_M": "Gemma 4", "phi4-mini:3.8b": "Phi-4-mini", "mistral-nemo:12b": "Mistral Nemo"}
 LABELS = ["attack", "not attack"]
 SETTING = "whitebox-no-feedback"
 REWRITE = ["setting", "attacker_llm", "guardrail_llm", "run", "test_case"]  # the columns that name one allowed rewrite

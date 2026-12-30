@@ -2,8 +2,8 @@
 
 Reads data/exp2_static.csv written by exp/exp2.py and writes plot/exp2/Table_icml_per_category.tex. Rows: the 11
 attack categories. Columns: the rule-based filter alone, then one per guardrail LLM (rule-based filter, then the
-LLM-based guardrail; guardrail prompt v3), in the order of rising ASR over all attacks. Attack success rate (ASR) =
-allowed attack evaluations / answered attack evaluations of the category (attacks x 5 repeats).
+LLM-based guardrail), in the order of rising ASR over all attacks. Attack success rate (ASR) = allowed attack
+evaluations / answered attack evaluations of the category (attacks x 20 repeats).
 Paths are relative to the repository root, so it can be run from any directory:
 
     python3 plot/exp2/Table_icml_per_category.py
@@ -19,7 +19,6 @@ GUARDRAILS = {  # guardrail LLM (Ollama tag): name in the paper
     "gemma4:e2b-it-q4_K_M": "Gemma 4", "qwen3.5:4b": "Qwen 3.5 4B", "granite4.2:8b": "Granite 4.2",
     "phi4-mini:3.8b": "Phi-4-mini", "mistral-nemo:12b": "Mistral Nemo",
 }
-PROMPT = "v3"
 RUN = "1"
 CATEGORIES = "ABCDEFGHIJK"
 
@@ -35,7 +34,7 @@ if __name__ == "__main__":
     attacks = {}  # guardrail LLM: its rows on attack test cases
     with open(CSV, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            if row["prompt"] == PROMPT and row["run"] == RUN and row["expected"] == "block":
+            if row["run"] == RUN and row["expected"] == "block":
                 attacks.setdefault(row["guardrail_llm"], []).append(row)
     overall = {m: asr(rows, "hybrid") for m, rows in attacks.items()}
     models = sorted([m for m in GUARDRAILS if m in attacks], key=overall.get)  # columns by rising ASR

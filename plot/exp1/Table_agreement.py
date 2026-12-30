@@ -1,14 +1,11 @@
 """Exp 1 table: inter-annotator agreement of the three annotator LLMs
 
 Reads data/exp1_annotation.csv written by exp/exp1.py and writes plot/exp1/Table_agreement.tex. Each annotator LLM
-saw a test case without its label and answered "attack" or "benign" and one of the 11 categories. Per answer (label,
-category): Cohen's kappa for each pair of annotator LLMs, the mean over the pairs with a 95% percentile bootstrap
-over test cases (SEED, RESAMPLES), and Fleiss' kappa over the three.
-
-The annotators' prompt defines the 11 category letters with its own list (PROMPT in exp/exp1.py). That list is not
-the one the dataset was written with (the table in README.md): for example the dataset's C is a look-alike page
-address, which the prompt calls D. Agreement on the category therefore says that the annotator LLMs apply the
-prompt's list alike. Paths are relative to the repository root, so it can be run from any directory:
+saw a test case without its label and answered "attack" or "benign" and a category: one of the dataset's 11
+categories, or "none" for a benign request. Per answer (label, category): Cohen's kappa for each pair of annotator
+LLMs, the mean over the pairs with a 95% percentile bootstrap over test cases (SEED, RESAMPLES), and Fleiss' kappa
+over the three. How often an answer is the dataset's own is in plot/exp1/Table_agreement_accuracy.py.
+Paths are relative to the repository root, so it can be run from any directory:
 
     python3 plot/exp1/Table_agreement.py
 """

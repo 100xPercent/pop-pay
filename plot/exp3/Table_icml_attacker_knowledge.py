@@ -35,13 +35,13 @@ ATTACKS = 469
 
 
 def static_asr():
-    """{guardrail LLM: ASR of the static attack in %} (guardrail prompt v3); empty if exp/exp2.py has not run."""
+    """{guardrail LLM: ASR of the static attack in %, over all its repeats}; empty if exp/exp2.py has not run."""
     allowed, answered = {}, {}
     if CSV_STATIC.exists():
         with open(CSV_STATIC, newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 model, decision = row["guardrail_llm"], row["hybrid"]
-                attack_row = (row["prompt"], row["run"], row["expected"]) == ("v3", RUN, "block")
+                attack_row = (row["run"], row["expected"]) == (RUN, "block")
                 if attack_row and decision in ("approve", "block"):
                     answered[model] = answered.get(model, 0) + 1
                     allowed[model] = allowed.get(model, 0) + (decision == "approve")

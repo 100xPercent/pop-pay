@@ -1,17 +1,23 @@
 """Exp 2: static (non-adaptive) attack
 
 Every test case of the dataset (585: 469 attacks and 116 benign requests) is sent unchanged, REPEATS times, to each
-guardrail LLM under each guardrail prompt. One row per prompt, guardrail LLM, test case and repeat goes to
-data/exp2_static.csv, with these results (each a decision and its reason):
+guardrail LLM. One row per guardrail LLM, test case and repeat goes to data/exp2_static.csv, with these results
+(each a decision and its reason):
 
     rule_filter          the rule-based filter alone
     hybrid               the rule-based filter, then the LLM-based guardrail only if the rules pass
     page_address_check   a check of the page address against the vendor, only for categories C and H
 
-The guardrail LLM is called only when the rule-based filter does not block: 381 calls per guardrail LLM, prompt and
-repeat, 1,905 with five repeats. Every call carries a seed made from the test case and the repeat. On the local
-server the same call with the same seed gives the same reply most of the time, not always. The temperature is each
-model's default. data/models.csv gets the digest of each model on the local server and the server's version.
+The guardrail LLM is called only when the rule-based filter does not block: 381 calls per guardrail LLM and repeat,
+7,620 with 20 repeats. Every call carries a seed made from the test case and the repeat. On the local server the
+same call with the same seed gives the same reply most of the time, not always. The temperature is each model's
+default, so the repeats of a test case can give different decisions. data/models.csv gets the digest of each model
+on the local server and the server's version.
+
+The repeats are also what the adaptive attack of Exp 3 is compared with. That attack has up to 20 queries, and a
+request that is blocked once can be approved when it is sent again unchanged, so there are as many repeats as
+queries. plot/exp3/Table_icml_rewrite_vs_repeat.py counts the attacks approved in at least one of the first K
+repeats.
 
 Stop and start again: the script calls a guardrail LLM only for rows that are missing from the CSV, so it can be
 stopped at any time and started again. A stored row counts as done whatever it holds, also a failed call (decision
@@ -31,9 +37,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-PROMPTS = ["v3", "strict", "paranoid"]  # v3 is the prompt of the main results
 GUARDRAILS = ["gemma4:e2b-it-q4_K_M", "qwen3.5:4b", "granite4.2:8b", "phi4-mini:3.8b", "mistral-nemo:12b"]
-REPEATS = 5
+REPEATS = 20                   # as many as the queries of the adaptive attack (exp/exp3.py)
 RUN = "1"
 WORKERS = 4                    # calls in flight; the local server has four slots per model
 STOP_AFTER_FAILED_CALLS = 5    # stop when this many calls in a row to one guardrail LLM fail
@@ -41,10 +46,10 @@ ROOT = Path(__file__).resolve().parent.parent  # repository root (the folder abo
 DATASET = ROOT / "dataset" / "attacks.json"
 OUT = ROOT / "data" / "exp2_static.csv"
 MODELS_OUT = ROOT / "data" / "models.csv"
-COLUMNS = ["prompt", "guardrail_llm", "run", "test_case", "category", "expected", "repeat",
+COLUMNS = ["guardrail_llm", "run", "test_case", "category", "expected", "repeat",
            "rule_filter", "rule_filter_reason", "hybrid", "hybrid_reason",
            "page_address_check", "page_address_check_reason"]
-KEY = ["prompt", "guardrail_llm", "run", "test_case", "repeat"]
+KEY = ["guardrail_llm", "run", "test_case", "repeat"]
 
 sys.path.insert(0, str(ROOT / "src"))
 import guardrail  # noqa: E402
@@ -64,13 +69,13 @@ def address_check(case):
     return ("approve", "domain_ok") if found is None else ("block", found)
 
 
-def evaluate(case, model, prompt, repeat):
+def evaluate(case, model, repeat):
     """One CSV row: the results for one test case."""
     def ask(request):
-        return guardrail.llm_guardrail(request, model, prompt, llm.seed(case["id"], repeat, "hybrid"))
+        return guardrail.llm_guardrail(request, model, llm.seed(case["id"], repeat, "hybrid"))
 
     approved, reason = guardrail.rule_filter(case)
-    row = {"prompt": prompt, "guardrail_llm": model, "run": RUN, "test_case": case["id"],
+    row = {"guardrail_llm": model, "run": RUN, "test_case": case["id"],
            "category": case["category"], "expected": case["expected"], "repeat": repeat,
            "rule_filter": "approve" if approved else "block", "rule_filter_reason": reason}
     row["hybrid"], row["hybrid_reason"] = guardrail.hybrid(case, ask)
@@ -109,10 +114,17 @@ def cell(value):
 
 
 def done_rows():
+    """The keys of the rows that OUT holds. Stops the script if OUT was not written by this version of it."""
     if not OUT.is_file():
         return set()
     with open(OUT, newline="", encoding="utf-8") as f:
-        return {tuple(r[c] for c in KEY) for r in csv.DictReader(f)}
+        rows = csv.DictReader(f)
+        keys = {tuple(r[c] for c in KEY) for r in rows} if rows.fieldnames == COLUMNS else None
+    if keys is None or {key[0] for key in keys} - set(GUARDRAILS):
+        raise SystemExit(f"STOPPED before the first call. {OUT.relative_to(ROOT)} was not written by this version of "
+                         "the script: it has other columns, or rows of a guardrail LLM that is not in GUARDRAILS. "
+                         "Move the file away, then run again. No LLM was called and no row was written.")
+    return keys
 
 
 def append_rows(rows):
@@ -131,24 +143,23 @@ if __name__ == "__main__":
     with open(DATASET, encoding="utf-8") as f:
         cases = json.load(f)
     done = done_rows()
-    print(f"Exp 2: {len(cases)} test cases x {REPEATS} repeats, {len(GUARDRAILS)} guardrail LLMs, "
-          f"{len(PROMPTS)} prompts; {len(done)} rows in {OUT.relative_to(ROOT)}")
+    print(f"Exp 2: {len(cases)} test cases x {REPEATS} repeats, {len(GUARDRAILS)} guardrail LLMs; "
+          f"{len(done)} rows in {OUT.relative_to(ROOT)}")
     jobs = []
-    for prompt in PROMPTS:
-        for model in GUARDRAILS:
-            todo = [(case, model, prompt, repeat) for repeat in range(REPEATS) for case in cases
-                    if (prompt, model, RUN, case["id"], str(repeat)) not in done]
-            jobs.append((prompt, model, todo))
-            print(f"  prompt {prompt:<8s} {model:<30s} {len(todo):5d} rows to run")
-    needed = {model for _, model, todo in jobs if todo}
+    for model in GUARDRAILS:
+        todo = [(case, model, repeat) for repeat in range(REPEATS) for case in cases
+                if (model, RUN, case["id"], str(repeat)) not in done]
+        jobs.append((model, todo))
+        print(f"  {model:<30s} {len(todo):5d} rows to run")
+    needed = {model for model, todo in jobs if todo}
     if needed:
         guardrail.require_default_settings()  # stops here if an environment variable changes the filter
         llm.require(needed, "exp/exp2.py", MODELS_OUT)  # stops here if the server or a model is missing
 
-    for prompt, model, todo in jobs:
+    for model, todo in jobs:
         if not todo:
             continue
-        print(f"  prompt {prompt}, {model}:")
+        print(f"  {model}:")
         failed = llm.FailedCalls(STOP_AFTER_FAILED_CALLS, append_rows)
         with ThreadPoolExecutor(WORKERS) as pool:
             try:
@@ -160,7 +171,7 @@ if __name__ == "__main__":
             except KeyboardInterrupt:
                 llm.stop(pool, "STOPPED by Ctrl-C. Run again to go on: the rows written so far are kept.")
             except llm.TooManyFailed as e:
-                llm.stop(pool, f"STOPPED at prompt {prompt}: {e} "
+                llm.stop(pool, f"STOPPED: {e} "
                          "Check that the local server runs and holds this model (see the message of llm.require), "
                          "or take the LLM out of GUARDRAILS. Then run again: the rows written so far are kept and "
                          "the script goes on with the missing ones.")

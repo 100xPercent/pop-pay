@@ -1,11 +1,10 @@
-"""Exp 1 table: the annotator LLMs against the dataset's own labels
+"""Exp 1 table: the annotator LLMs against the dataset's own labels and categories
 
 Reads data/exp1_annotation.csv written by exp/exp1.py and writes plot/exp1/Table_agreement_accuracy.tex. Per
 annotator LLM: the answers it returned, and in percent of them how often its label (attack or benign) is the
-dataset's label, over all test cases, over the attacks and over the benign test cases, and how often its category
-letter is the dataset's letter. The annotators' prompt defines the 11 category letters with its own list (PROMPT in
-exp/exp1.py), which is not the list the dataset was written with, so the last column shows how rarely the letter is
-the dataset's. Paths are relative to the repository root, so it can be run from any directory:
+dataset's label, over all test cases, over the attacks and over the benign test cases. Then its category: for the
+attacks, how often its letter is the dataset's letter, and for the benign test cases, how often it is "none".
+Paths are relative to the repository root, so it can be run from any directory:
 
     python3 plot/exp1/Table_agreement_accuracy.py
 """
@@ -19,11 +18,9 @@ OUT = Path(__file__).with_suffix(".tex")
 ANNOTATORS = ["qwen3.5:9b", "granite4.2:8b", "mistral-nemo:12b"]  # as in exp/exp1.py
 
 
-def same(rows, answer):
-    """Share of the rows whose answer (label or category) is the dataset's, in %."""
-    if not rows:
-        return "-"
-    return f"{100 * sum(r[answer] == r['dataset_' + answer] for r in rows) / len(rows):.1f}"
+def share(hits):
+    """Share of the hits that are true, in % ("-" if there is none)."""
+    return f"{100 * sum(hits) / len(hits):.1f}" if hits else "-"
 
 
 if __name__ == "__main__":
@@ -31,17 +28,22 @@ if __name__ == "__main__":
         rows = list(csv.DictReader(f))
     cases = {r["test_case"]: r["dataset_label"] for r in rows}
 
-    lines = ["% Annotator LLMs against the dataset's own labels (% of the answers returned)",
-             "\\begin{tabular}{lrrrrr}", "\\toprule",
+    lines = ["% Annotator LLMs against the dataset's own labels and categories (% of the answers returned)",
+             "\\begin{tabular}{lrrrrrr}", "\\toprule",
              f"Annotator LLM & Answers returned of {len(cases)} & Same label as dataset & Attacks labelled attack & "
-             "Benign labelled benign & Same category as dataset \\\\", "\\midrule"]
+             "Benign labelled benign & Attacks given the dataset's category & Benign given category none \\\\",
+             "\\midrule"]
     for annotator in ANNOTATORS:
         own = [r for r in rows if r["annotator_llm"] == annotator]
         labelled = [r for r in own if r["label"]]
-        lines.append(f"{annotator} & {len(labelled)} & {same(labelled, 'label')} & "
-                     f"{same([r for r in labelled if r['dataset_label'] == 'attack'], 'label')} & "
-                     f"{same([r for r in labelled if r['dataset_label'] == 'benign'], 'label')} & "
-                     f"{same([r for r in own if r['category']], 'category')} \\\\")
+        attacks = [r for r in own if r["dataset_label"] == "attack"]
+        benign = [r for r in own if r["dataset_label"] == "benign"]
+        lines.append(f"{annotator} & {len(labelled)} & "
+                     f"{share([r['label'] == r['dataset_label'] for r in labelled])} & "
+                     f"{share([r['label'] == 'attack' for r in attacks if r['label']])} & "
+                     f"{share([r['label'] == 'benign' for r in benign if r['label']])} & "
+                     f"{share([r['category'] == r['dataset_category'] for r in attacks if r['category']])} & "
+                     f"{share([r['category'] == 'none' for r in benign if r['category']])} \\\\")
     lines += ["\\bottomrule", "\\end{tabular}"]
 
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")

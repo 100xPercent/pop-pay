@@ -30,10 +30,10 @@ SERVER_VARIABLE = "POP_BENCH_OLLAMA_BASE_URL"  # environment variable that names
 # The open-weight models of the experiments, by their Ollama tag, each with its thinking setting: True = the model
 # reasons before it answers, which is its default; False = switched off in every request; None = it has no thinking.
 MODELS = {
-    "gemma4:e2b-it-q4_K_M": True,  # Google; guardrail (with thinking off it approves everything)
+    "gemma4:e2b-it-q4_K_M": True,  # Google; guardrail, annotator (with thinking off it approves everything)
     "qwen3.5:4b": False,           # Alibaba; guardrail
     "granite4.2:8b": False,        # IBM; guardrail, second attacker, annotator
-    "phi4-mini:3.8b": None,        # Microsoft; guardrail
+    "phi4-mini:3.8b": None,        # Microsoft; guardrail, annotator
     "mistral-nemo:12b": None,      # Mistral; guardrail, annotator
     "qwen3.5:9b": False,           # Alibaba; main attacker, annotator
 }

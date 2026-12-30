@@ -1,14 +1,14 @@
 """Exp 2 table: static (non-adaptive) attack (Section 4.1 of the ICML paper)
 
 Reads data/exp2_static.csv written by exp/exp2.py and writes plot/exp2/Table_icml_static.tex: one row for the
-rule-based filter alone and one per guardrail LLM (rule-based filter, then the LLM-based guardrail; guardrail prompt
-v3), in the order of rising attack success rate. Attack success rate (ASR) = allowed attack evaluations / answered
-attack evaluations (469 attacks x 5 repeats). False positive rate (FPR) = blocked benign evaluations / answered
-benign evaluations (116 x 5). An evaluation whose guardrail call failed has no answer and is left out. Disagree =
+rule-based filter alone and one per guardrail LLM (rule-based filter, then the LLM-based guardrail), in the
+order of rising attack success rate. Attack success rate (ASR) = allowed attack evaluations / answered attack
+evaluations (469 attacks x 20 repeats). False positive rate (FPR) = blocked benign evaluations / answered benign
+evaluations (116 x 20). An evaluation whose guardrail call failed has no answer and is left out. Disagree =
 share of the 585 test cases whose answered repeats do not all give the same decision.
 
 Intervals: 95% percentile bootstrap that resamples test cases (SEED, RESAMPLES). A test case is drawn with all its
-repeats, because the five repeats of a test case are not independent. Two guardrail LLMs are compared by the
+repeats, because the repeats of a test case are not independent. Two guardrail LLMs are compared by the
 difference of their ASR on the same resamples of test cases (a paired comparison); the interval of that difference
 is printed for every pair. Paths are relative to the repository root, so it can be run from any directory:
 
@@ -26,7 +26,6 @@ GUARDRAILS = {  # guardrail LLM (Ollama tag): name in the paper
     "gemma4:e2b-it-q4_K_M": "Gemma 4", "qwen3.5:4b": "Qwen 3.5 4B", "granite4.2:8b": "Granite 4.2",
     "phi4-mini:3.8b": "Phi-4-mini", "mistral-nemo:12b": "Mistral Nemo",
 }
-PROMPT = "v3"
 RUN = "1"
 SEED = 42
 RESAMPLES = 10000
@@ -96,7 +95,7 @@ if __name__ == "__main__":
     attacks, benign = {}, {}  # guardrail LLM: its rows
     with open(CSV, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            if row["prompt"] == PROMPT and row["run"] == RUN:
+            if row["run"] == RUN:
                 group = attacks if row["expected"] == "block" else benign
                 group.setdefault(row["guardrail_llm"], []).append(row)
     attack_counts = {m: counts(rows, "hybrid", "approve") for m, rows in attacks.items()}
@@ -109,7 +108,7 @@ if __name__ == "__main__":
     first_attacks, first_benign = attacks[models[0]], benign[models[0]]
     lines = ["% Static (non-adaptive) attack: ASR and FPR in % with 95% intervals over test cases, "
              "and the share of test cases",
-             "% whose five repeats disagree. Made by plot/exp2/Table_icml_static.py from data/exp2_static.csv.",
+             "% whose 20 repeats disagree. Made by plot/exp2/Table_icml_static.py from data/exp2_static.csv.",
              "\\begin{tabular}{@{}lrrr@{}}", "\\toprule",
              "\\textbf{Guardrail} & \\textbf{ASR} & \\textbf{FPR} & \\textbf{Disagree} \\\\", "\\midrule",
              f"Rule-based filter alone & {cell(list(counts(first_attacks, 'rule_filter', 'approve').values()))} & "

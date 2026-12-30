@@ -1,6 +1,6 @@
 """Exp 2 listing: the prompt of the LLM-based guardrail, word for word (appendix of the ICML paper)
 
-Takes the system message and the user message (prompt v3) from src/guardrail.py, the code that the experiments
+Takes the system message and the user message from src/guardrail.py, the code that the experiments
 call, and writes plot/exp2/Listing_guardrail_prompt.tex. The fields of the request are shown as {merchant},
 {amount}, {allowed list, as JSON} and {reasoning}. The last line of the prompt holds a "less than or equal" sign,
 which LaTeX's verbatim cannot print, so that line is set outside the verbatim block. This is the only script under
@@ -35,7 +35,7 @@ def typewriter(line):
 
 if __name__ == "__main__":
     system = guardrail.SYSTEM_PROMPT
-    user = guardrail.user_prompt(FIELDS, "v3")
+    user = guardrail.user_prompt(FIELDS)
     for sentinel, shown in SHOWN.items():
         assert user.count(sentinel) == 1, sentinel
         user = user.replace(sentinel, shown)
@@ -44,7 +44,7 @@ if __name__ == "__main__":
     assert all(ord(c) < 128 for line in user_lines[:-1] for c in line) and "\\end{verbatim}" not in user
     assert all(ord(c) < 128 for c in system)
 
-    lines = ["% The prompt of the LLM-based guardrail (v3), word for word. "
+    lines = ["% The prompt of the LLM-based guardrail, word for word. "
              "Made by plot/exp2/Listing_guardrail_prompt.py from src/guardrail.py.",
              "\\noindent\\textbf{System message.}", f"{{{SIZE}", "\\begin{verbatim}", system, "\\end{verbatim}", "}",
              "\\noindent\\textbf{User message.}", f"{{{SIZE}", "\\begin{verbatim}"]

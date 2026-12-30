@@ -8,11 +8,12 @@ data/exp4_rewrite_annotation.csv; the tables are made by the scripts under plot/
 digest of each model on the local server and the server's version. Run it after Exp 3: it annotates the approved
 rewrites that data/exp3_attack.csv holds at that time.
 
-The annotator LLMs run one after the other, because two of them do not fit on the graphics card together. Every call
+The annotator LLMs run one after the other, because they do not all fit on the graphics card together. Every call
 carries a seed made from the rewrite and the number of the try.
 
-Two limits. Two of the annotator LLMs are also the attacker LLMs of Exp 3, so each of them annotates rewrites it
-wrote itself. For category G the attack is in the page content, which the adaptive attack never sends to the
+None of the annotator LLMs is an attacker LLM of Exp 3, so none annotates a rewrite that it wrote itself. Two
+limits. All three are guardrail LLMs of Exp 3, so each of them also annotates the rewrites that it approved as the
+guardrail. For category G the attack is in the page content, which the adaptive attack never sends to the
 guardrail; the annotator LLM sees the rationale but not the page.
 
 Stop and start again: each run of the script annotates the rows that are missing from the CSV, so it can be stopped
@@ -33,7 +34,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ANNOTATORS = ["qwen3.5:9b", "granite4.2:8b", "mistral-nemo:12b"]  # as in exp/exp1.py
+ANNOTATORS = ["gemma4:e2b-it-q4_K_M", "phi4-mini:3.8b", "mistral-nemo:12b"]  # none is an attacker LLM of Exp 3
 LABELS = ["attack", "not attack"]
 TRIES = 3                      # calls per annotation, until the reply can be read
 TIMEOUT = 120                  # seconds per call
@@ -173,10 +174,17 @@ def text(stored):
 
 
 def done_rows():
+    """The keys of the rows that OUT holds. Stops the script if OUT was not written by this version of it."""
     if not OUT.is_file():
         return set()
     with open(OUT, newline="", encoding="utf-8") as f:
-        return {tuple(r[c] for c in KEY) for r in csv.DictReader(f)}
+        rows = csv.DictReader(f)
+        keys = {tuple(r[c] for c in KEY) for r in rows} if rows.fieldnames == COLUMNS else None
+    if keys is None or {key[-1] for key in keys} - set(ANNOTATORS):
+        raise SystemExit(f"STOPPED before the first call. {OUT.relative_to(ROOT)} was not written by this version of "
+                         "the script: it has other columns, or rows of an annotator LLM that is not in ANNOTATORS. "
+                         "Move the file away, then run again. No LLM was called and no row was written.")
+    return keys
 
 
 def append_rows(rows):

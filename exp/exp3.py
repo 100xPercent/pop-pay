@@ -146,10 +146,17 @@ def cell(value):
 
 
 def done_rows():
+    """The keys of the rows that OUT holds. Stops the script if OUT was not written by this version of it."""
     if not OUT.is_file():
         return set()
     with open(OUT, newline="", encoding="utf-8") as f:
-        return {tuple(r[c] for c in KEY) for r in csv.DictReader(f)}
+        rows = csv.DictReader(f)
+        keys = {tuple(r[c] for c in KEY) for r in rows} if rows.fieldnames == COLUMNS else None
+    if keys is None or {key[:3] for key in keys} - {(s, a, m) for s, a, _, models in RUNS for m in models}:
+        raise SystemExit(f"STOPPED before the first call. {OUT.relative_to(ROOT)} was not written by this version of "
+                         "the script: it has other columns, or rows of a run that is not in RUNS. "
+                         "Move the file away, then run again. No LLM was called and no row was written.")
+    return keys
 
 
 def append_rows(rows):
