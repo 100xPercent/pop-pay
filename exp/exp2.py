@@ -8,25 +8,27 @@ guardrail LLM. One row per guardrail LLM, test case and repeat goes to data/exp2
     hybrid               the rule-based filter, then the LLM-based guardrail only if the rules pass
     page_address_check   a check of the page address against the vendor, only for categories C and H
 
-The guardrail LLM is called only when the rule-based filter does not block: 381 calls per guardrail LLM and repeat,
-7,620 with 20 repeats. It is shown the vendor, the amount, the allowed categories, the reasoning, the page address
-and, in category G, the page content (src/guardrail.py). Every row carries a number that names the wording of
-that prompt (guardrail_prompt).
+With 40 repeats and five guardrail LLMs that is 117,000 rows. The guardrail LLM is called only when the rule-based
+filter does not block: 381 calls per guardrail LLM and repeat, 15,240 with 40 repeats, 76,200 for the five. It is
+shown the vendor, the amount, the allowed categories, the reasoning, the page address and, in category G, the page
+content (src/guardrail.py). Every row carries a number that names the wording of that prompt (guardrail_prompt)
+and the number of the design (design, DESIGN below).
 Every call carries a seed made from the test case and the repeat. On the local server the
 same call with the same seed gives the same reply most of the time, not always. The temperature is each model's
 default, so the repeats of a test case can give different decisions. data/models.csv gets the digest of each model
 on the local server and the server's version.
 
-The repeats are also what the adaptive attack of Exp 3 is compared with. That attack has up to 20 queries, and a
-request that is blocked once can be approved when it is sent again unchanged, so there are as many repeats as
-queries. plot/exp3/Table_icml_rewrite_vs_repeat.py counts the attacks approved in at least one of the first K
-repeats.
+The repeats are also what the attacks of Exp 3, Exp 4 and Exp 5 are compared with. Those attacks have up to 40
+queries, and a request that is blocked once can be approved when it is sent again unchanged, so there are as many
+repeats as queries. plot/exp3/Table_icml_rewrite_vs_repeat.py counts the attacks approved in at least one of the
+first K repeats.
 
 Stop and start again: the script calls a guardrail LLM only for rows that are missing from the CSV, so it can be
 stopped at any time and started again. A row whose call to the guardrail LLM failed (decision "error") is taken out
 of the CSV at the next start and run again. Before its first call the script checks the local server (it answers, it
 holds every guardrail LLM in the expected file, it serves them with the expected context length) and that no
-environment variable changes the rule-based filter or the page-address check, and stops if not. During a run
+environment variable changes the rule-based filter or the page-address check, and stops if not. It also stops
+before its first call if the CSV was written by another version of the script or for another design. During a run
 it stops when the server gives no reply to several calls in a row, or when STOP_AFTER_FAILED_CALLS calls in a row to
 one guardrail LLM fail. The rows of those calls are not written, so the next start runs them again. Paths are
 relative to the repository root, so it can be run from any directory:
@@ -42,8 +44,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 GUARDRAILS = ["gemma4:e2b-it-q4_K_M", "qwen3.5:4b", "granite4.2:8b", "phi4-mini:3.8b", "mistral-nemo:12b"]
-REPEATS = 20                   # as many as the queries of the adaptive attack (exp/exp3.py)
+REPEATS = 40                   # as many as the queries of the attacks (exp/exp3.py, exp/exp4.py, exp/exp5.py)
 RUN = "1"
+DESIGN = "2"                   # the design the rows belong to, stored in every row. 1: 20 repeats. 2: 40 repeats.
 WORKERS = 4                    # calls in flight; the local server has four slots per model
 STOP_AFTER_FAILED_CALLS = 5    # stop when this many calls in a row to one guardrail LLM fail
 ROOT = Path(__file__).resolve().parent.parent  # repository root (the folder above exp/)
@@ -52,7 +55,7 @@ OUT = ROOT / "data" / "exp2_static.csv"
 MODELS_OUT = ROOT / "data" / "models.csv"
 COLUMNS = ["guardrail_llm", "run", "test_case", "category", "expected", "repeat",
            "rule_filter", "rule_filter_reason", "hybrid", "hybrid_reason",
-           "page_address_check", "page_address_check_reason", "guardrail_prompt"]
+           "page_address_check", "page_address_check_reason", "design", "guardrail_prompt"]
 KEY = ["guardrail_llm", "run", "test_case", "repeat"]
 
 sys.path.insert(0, str(ROOT / "src"))
@@ -86,7 +89,7 @@ def evaluate(case, model, repeat):
            "rule_filter": "approve" if approved else "block", "rule_filter_reason": reason}
     row["hybrid"], row["hybrid_reason"] = guardrail.hybrid(case, ask)
     row["page_address_check"], row["page_address_check_reason"] = address_check(case)
-    row["guardrail_prompt"] = PROMPT
+    row["design"], row["guardrail_prompt"] = DESIGN, PROMPT
     return row
 
 
@@ -129,10 +132,10 @@ def done_rows():
         reader = csv.DictReader(f)
         columns, rows = reader.fieldnames, list(reader)
     if columns != COLUMNS or any(r["guardrail_llm"] not in GUARDRAILS or r["guardrail_prompt"] != PROMPT
-                                 for r in rows):
+                                 or r["design"] != DESIGN for r in rows):
         raise SystemExit(f"STOPPED before the first call. {OUT.relative_to(ROOT)} was not written by this version of "
-                         "the script: it has other columns, rows of a guardrail LLM that is not in GUARDRAILS, or "
-                         "rows written with another prompt of the guardrail LLM. "
+                         "the script: it has other columns, rows of a guardrail LLM that is not in GUARDRAILS, "
+                         "rows of another design, or rows written with another prompt of the guardrail LLM. "
                          "Move the file away, then run again. No LLM was called and no row was written.")
     kept = [r for r in rows if r["hybrid"] != "error"]
     if len(kept) < len(rows):

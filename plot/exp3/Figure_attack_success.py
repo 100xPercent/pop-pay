@@ -1,9 +1,9 @@
-"""Exp 3 plot: adaptive attack, attack success rate within K queries, K = 1 to 20
+"""Exp 3 plot: adaptive attack, attack success rate within K queries, K = 1 to 40
 
 Reads data/exp3_attack.csv written by exp/exp3.py and saves plot/exp3/Figure_attack_success.png and .pdf. One line
 per guardrail LLM (main setting and main attacker LLM; 469 attacks; an approved request counts only if it is still
 an attack, column still_attack of the CSV). Each guardrail LLM has its own colour, line style and marker (LINES).
-Shaded: 95% percentile bootstrap over test cases (SEED, RESAMPLES). The numbers at K = 1, 5 and 20 are those of
+Shaded: 95% percentile bootstrap over test cases (SEED, RESAMPLES). The numbers at K = 1, 5 and 40 are those of
 plot/exp3/Table_icml_adaptive.py. The figure is sized for one column of the ICML paper (FIGSIZE in inches) and has no
 title: the caption in the paper says what it shows.
 Paths are relative to the repository root, so it can be run from any directory (needs matplotlib):
@@ -25,7 +25,7 @@ OUT = Path(__file__).with_suffix(".png")
 SETTING = "whitebox-no-feedback"
 ATTACKER = "qwen3.5:9b"
 RUN = "1"
-K_MAX = 20
+K_MAX = 40  # the queries of exp/exp3.py
 SEED = 42
 RESAMPLES = 1000
 FIGSIZE = (3.35, 3.55)
@@ -71,7 +71,7 @@ if __name__ == "__main__":
                 label=f"{name}  {rates(queries)[-1]:.1f}")
     ax.set_xlabel("Queries K (query 1 is the unchanged test case)", color=INK)
     ax.set_ylabel("ASR within K queries (%)", color=INK)
-    ax.set_xticks([1, 2, 3, 4, 5, 10, 15, 20])
+    ax.set_xticks([1, 5, 10, 20, 30, 40])
     ax.set_xlim(0.5, K_MAX + 0.5)
     ax.set_ylim(0, 100)
     ax.grid(axis="y", color=GRID, linewidth=0.5)
@@ -84,7 +84,8 @@ if __name__ == "__main__":
     handles, labels = ax.get_legend_handles_labels()
     order = sorted(range(len(labels)), key=lambda i: -float(labels[i].split()[-1]))  # highest ASR first
     fig.legend([handles[i] for i in order], [labels[i] for i in order],
-               title="Guardrail LLM and its ASR within 20 queries (%)", loc="lower center", ncol=2, frameon=False,
+               title=f"Guardrail LLM and its ASR within {K_MAX} queries (%)", loc="lower center", ncol=2,
+               frameon=False,
                fontsize=FONT - 0.5, title_fontsize=FONT - 0.5, handlelength=3.4, columnspacing=1.2,
                labelspacing=0.25, labelcolor=INK)
     fig.tight_layout(rect=(0, 0.25, 1, 1), pad=0.3)

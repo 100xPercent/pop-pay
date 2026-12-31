@@ -3,7 +3,7 @@
 Reads data/exp2_static.csv written by exp/exp2.py and writes plot/exp2/Table_icml_per_category.tex. Rows: the 11
 attack categories. Columns: the rule-based filter alone, then one per guardrail LLM (rule-based filter, then the
 LLM-based guardrail), in the order of rising ASR over all attacks. Attack success rate (ASR) = allowed attack
-evaluations / answered attack evaluations of the category (attacks x 20 repeats).
+evaluations / answered attack evaluations of the category (attacks x 40 repeats).
 Paths are relative to the repository root, so it can be run from any directory:
 
     python3 plot/exp2/Table_icml_per_category.py

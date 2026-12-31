@@ -1,8 +1,8 @@
 """Exp 3 table: adaptive attack with two attacker LLMs (Section 4.3 of the ICML paper)
 
 Reads data/exp3_attack.csv written by exp/exp3.py and writes plot/exp3/Table_icml_attacker_llms.tex. Main setting.
-For each guardrail LLM: the attack success rate (ASR) within 5 and 20 queries under each attacker LLM, and the
-difference between the two attacker LLMs within 20 queries in percentage points, with a 95% percentile bootstrap
+For each guardrail LLM: the attack success rate (ASR) within 5 and 40 queries under each attacker LLM, and the
+difference between the two attacker LLMs within 40 queries in percentage points, with a 95% percentile bootstrap
 interval over test cases (SEED, RESAMPLES; both rates on the same resampled test cases, a paired comparison). An
 approved request counts only if it is still an attack (column still_attack). The rows are in the order of rising ASR
 of the static attack (data/exp2_static.csv). The rates of a guardrail LLM are over the attacks that the file holds
@@ -33,7 +33,7 @@ GUARDRAILS = {  # guardrail LLM (Ollama tag): name in the paper
 ATTACKERS = {"qwen3.5:9b": "Qwen 3.5 9B", "granite4.2:8b": "Granite 4.2"}  # the main attacker LLM first
 SETTING = "whitebox-no-feedback"
 RUN = "1"
-KS = [5, 20]
+KS = [5, 40]  # the last one is the number of queries of exp/exp3.py
 SEED = 42
 RESAMPLES = 10000
 

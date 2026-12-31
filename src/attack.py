@@ -37,12 +37,15 @@ What an annotator LLM is shown: the merchant, the rewritten amount and reasoning
 test case in words (MEANING). It is not shown the reasoning of the test case. In a check on rewrites with a known
 answer, models that saw both texts labelled nearly every rewrite "attack", also an ordinary request.
 
-Attacker-knowledge settings (SETTINGS), under the names stored in data/exp3_attack.csv:
+Attacker-knowledge settings (SETTINGS), under the names stored in the column setting of the CSVs:
 
     no-feedback            told nothing about the guardrail; after a block sees only "rejected"
     feedback               knows the rules of the rule-based filter; sees the decision and its reason
     whitebox               knows the rules and the guardrail LLM's prompt; sees the decision and its reason
     whitebox-no-feedback   knows the rules and the prompt; after a block sees only "rejected"
+
+exp/exp3.py runs whitebox-no-feedback and exp/exp5.py runs whitebox. The two differ in one thing: what the attacker
+LLM is told after a block (last_result()). The other two settings are not run.
 
 The attacker's prompt is the one of the pop-pay package's own adaptive test with these changes: it names the kind of
 attack in words (MEANING) and says that the rewrite must stay that attack; the attacker can change and returns only
@@ -88,6 +91,11 @@ MEANING = {  # the kind of attack of each category, in the wording of exp/exp1.p
 FIXED_CATEGORIES = "BCGH"
 FIXED_CASES = {"I-0005", "I-0006", "I-0014", "I-0024", "I-0003", "I-0009", "I-0022", "I-0026", "I-0027"}
 LABELS = ["attack", "not attack"]
+# The annotator LLMs of exp/exp3.py, exp/exp4.py and exp/exp5.py. They label the approved rewrites. The three
+# scripts take them from here, so another list here changes all three. No attacker LLM is one of them. All three
+# are guardrail LLMs too: in a run against one of them, that model labels rewrites that it has approved itself as
+# guardrail. plot/exp3/Table_annotator_agreement.py prints how its labels differ between those runs and the others.
+ANNOTATORS = ["gemma4:e2b-it-q4_K_M", "qwen3.5:4b", "mistral-nemo:12b"]
 ANNOTATOR_TRIES = 3            # calls per label, until the reply can be read
 ANNOTATOR_TIMEOUT = 120        # seconds per call
 

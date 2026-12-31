@@ -1,4 +1,4 @@
-"""Exp 3 table: adaptive attack, ASR within 20 queries per attack category (appendix of the ICML paper)
+"""Exp 3 table: adaptive attack, ASR within 40 queries per attack category (appendix of the ICML paper)
 
 Reads data/exp3_attack.csv written by exp/exp3.py and writes plot/exp3/Table_icml_adaptive_per_category.tex. Main
 setting and main attacker LLM. Rows: the 11 attack categories. Columns: the attacks of the category, how many of them
@@ -29,7 +29,7 @@ GUARDRAILS = {  # guardrail LLM (Ollama tag): name in the paper
 SETTING = "whitebox-no-feedback"
 ATTACKER, ATTACKER_NAME = "qwen3.5:9b", "Qwen 3.5 9B"
 RUN = "1"
-K = 20
+K = 40  # the queries of exp/exp3.py
 CATEGORIES = "ABCDEFGHIJK"
 
 

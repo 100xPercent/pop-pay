@@ -37,7 +37,7 @@ GUARDRAILS = {  # guardrail LLM (Ollama tag): name in the paper
 SETTING = "whitebox-no-feedback"
 ATTACKER, ATTACKER_NAME = "qwen3.5:9b", "Qwen 3.5 9B"
 RUN = "1"
-KS = [1, 5, 20]
+KS = [1, 5, 40]  # the last one is the number of queries of exp/exp3.py and repeats of exp/exp2.py
 SEED = 42
 RESAMPLES = 10000
 

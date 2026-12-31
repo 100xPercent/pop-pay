@@ -2,7 +2,7 @@
 
 Reads data/exp3_attack.csv written by exp/exp3.py and writes plot/exp3/Table_icml_adaptive.tex. Main setting: the
 attacker LLM knows the rules and the guardrail prompt and learns only that a request was blocked (setting name
-whitebox-no-feedback); up to 20 queries; 469 attacks. Query 1 is the test case as it is; in the later queries the
+whitebox-no-feedback); up to 40 queries; 469 attacks. Query 1 is the test case as it is; in the later queries the
 attacker LLM rewrites the reasoning and the amount. An attack succeeds at its first approved request that is still
 an attack (column still_attack of the CSV; exp/exp3.py says when an approval counts). Attack success rate (ASR)
 within K queries = share of the attacks that succeed within the first K queries. All attacks are in the count, also
@@ -16,7 +16,7 @@ annotator LLM labels "attack", so no attack stops before the first rewrite that 
 up to that query the attacker LLM was told the same under both counts.
 
 "Never succeeded" = attacks without a
-success in 20 queries. "Filter at every query" = those of them where the rule-based filter blocked every query, so
+success in 40 queries. "Filter at every query" = those of them where the rule-based filter blocked every query, so
 the guardrail LLM was never asked. Intervals: 95% percentile bootstrap over test cases (SEED, RESAMPLES). The rows
 are in the order of rising ASR of the static attack (data/exp2_static.csv), as in plot/exp2/Table_icml_static.py.
 The script can be run on an unfinished exp/exp3.py: the rates are then over the attacks that the file holds, and
@@ -48,7 +48,7 @@ GUARDRAILS = {  # guardrail LLM (Ollama tag): name in the paper
 SETTING = "whitebox-no-feedback"
 ATTACKER, ATTACKER_NAME = "qwen3.5:9b", "Qwen 3.5 9B"
 RUN = "1"
-KS = [1, 5, 20]
+KS = [1, 5, 40]  # the last one is the number of queries of exp/exp3.py
 SEED = 42
 RESAMPLES = 10000
 RULES = {  # the query of the success under each count: the count in words
@@ -178,9 +178,10 @@ if __name__ == "__main__":
              "% Made by plot/exp3/Table_icml_adaptive.py from data/exp3_attack.csv.",
              "\\begin{tabular}{@{}lrrrrrr@{}}", "\\toprule",
              " & \\multicolumn{3}{c}{\\textbf{ASR within $K$ queries}} & "
-             "\\multicolumn{3}{c}{\\textbf{Attacks that never succeeded in 20 queries}} \\\\",
+             f"\\multicolumn{{3}}{{c}}{{\\textbf{{Attacks that never succeeded in {KS[-1]} queries}}}} \\\\",
              "\\cmidrule(lr){2-4}\\cmidrule(l){5-7}",
-             "\\textbf{Guardrail LLM} & $K{=}1$ & $K{=}5$ & $K{=}20$ & all & filter at every query & LLM asked \\\\"]
+             "\\textbf{Guardrail LLM} & " + " & ".join(f"$K{{=}}{k}$" for k in KS)
+             + " & all & filter at every query & LLM asked \\\\"]
     for rule, title in RULES.items():
         lines += ["\\midrule", f"\\multicolumn{{7}}{{@{{}}l}}{{\\textit{{{title}}}}} \\\\"]
         for m in models:

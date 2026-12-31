@@ -34,7 +34,7 @@ GUARDRAILS = {  # guardrail LLM (Ollama tag): name in the paper
 ATTACKERS = {"qwen3.5:9b": "Qwen 3.5 9B", "granite4.2:8b": "Granite 4.2"}  # the main attacker LLM first
 SETTING = "whitebox-no-feedback"
 RUN = "1"
-K = 20
+K = 40  # the queries of exp/exp3.py
 SEED = 42
 RESAMPLES = 10000
 

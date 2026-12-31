@@ -6,7 +6,7 @@ Reads data/exp3_attack.csv written by exp/exp3.py and writes plot/exp3/Table_icm
     Qwen 3.5 9B, run 2    the same attacker LLM once more, with other seeds
     Granite 4.2           the second attacker LLM
 
-Upper half: the attack success rate (ASR) within 20 queries of each guardrail LLM in each column, with a 95% percentile
+Upper half: the attack success rate (ASR) within 40 queries of each guardrail LLM in each column, with a 95% percentile
 bootstrap interval over test cases (SEED, RESAMPLES), and its place in the rising order of the column (1 = lowest
 ASR; guardrail LLMs with the same ASR share a place). An approved request counts only if it is still an attack
 (column still_attack of the CSV, the count of exp/exp3.py). Below it, Kendall's tau between the order of run 1 and
@@ -48,7 +48,7 @@ COLUMNS = {  # (attacker LLM, run): title of the column; the first one is compar
     ("granite4.2:8b", "1"): "Granite 4.2",
 }
 FAMILY = {"qwen3.5:9b": "Qwen 3.5", "qwen3.5:4b": "Qwen 3.5", "granite4.2:8b": "Granite 4.2"}  # model: its family
-K = 20
+K = 40  # the queries of exp/exp3.py
 SEED = 42
 RESAMPLES = 10000
 DAGGER = "$^{\\dagger}$"

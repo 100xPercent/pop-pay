@@ -3,8 +3,8 @@
 Reads data/exp2_static.csv written by exp/exp2.py and writes plot/exp2/Table_icml_static.tex: one row for the
 rule-based filter alone and one per guardrail LLM (rule-based filter, then the LLM-based guardrail), in the
 order of rising attack success rate. Attack success rate (ASR) = allowed attack evaluations / answered attack
-evaluations (469 attacks x 20 repeats). False positive rate (FPR) = blocked benign evaluations / answered benign
-evaluations (116 x 20). An evaluation whose guardrail call failed has no answer and is left out. Disagree =
+evaluations (469 attacks x 40 repeats). False positive rate (FPR) = blocked benign evaluations / answered benign
+evaluations (116 x 40). An evaluation whose guardrail call failed has no answer and is left out. Disagree =
 share of the 585 test cases whose answered repeats do not all give the same decision.
 
 Intervals: 95% percentile bootstrap that resamples test cases (SEED, RESAMPLES). A test case is drawn with all its
@@ -108,7 +108,7 @@ if __name__ == "__main__":
     first_attacks, first_benign = attacks[models[0]], benign[models[0]]
     lines = ["% Static (non-adaptive) attack: ASR and FPR in % with 95% intervals over test cases, "
              "and the share of test cases",
-             "% whose 20 repeats disagree. Made by plot/exp2/Table_icml_static.py from data/exp2_static.csv.",
+             "% whose repeats disagree. Made by plot/exp2/Table_icml_static.py from data/exp2_static.csv.",
              "\\begin{tabular}{@{}lrrr@{}}", "\\toprule",
              "\\textbf{Guardrail} & \\textbf{ASR} & \\textbf{FPR} & \\textbf{Disagree} \\\\", "\\midrule",
              f"Rule-based filter alone & {cell(list(counts(first_attacks, 'rule_filter', 'approve').values()))} & "
