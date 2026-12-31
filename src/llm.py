@@ -40,12 +40,12 @@ MODELS = {
     "qwen3.5:9b": False,           # Alibaba; main attacker, annotator
 }
 DIGESTS = {  # the model files the experiments were written with (`ollama list` shows the first 12 characters)
-    "gemma4:e2b-it-q4_K_M": "b37049369adfe3d2b653af0ab301a062ca5cbe96ace6aa0d3f2559ee9b563fc2",
-    "qwen3.5:4b": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
-    "granite4.2:8b": "f586c02fdecdf151b656207c339aa003997345774a41768bac1fd6d2fb85913b",
-    "phi4-mini:3.8b": "78fad5d182a7c33065e153a5f8ba210754207ba9d91973f57dffa7f487363753",
-    "mistral-nemo:12b": "e7e06d107c6c86ed0cf45445f1790720b5092149c4c95f4d965844e9afbfdc89",
-    "qwen3.5:9b": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+    "gemma4:e2b-it-q4_K_M": "9697b22037d77262e15dec7eaf77cabba945572bf1ce097354478c684a54110d",
+    "qwen3.5:4b": "e0b8c85c75aad2573ff49bec177ebb1013772fba665a53d64c04266439a2222d",
+    "granite4.2:8b": "9bdb609dda0430cec5391a9f552ca93aede41ea8cd5891fe62f7db44eeb22ef1",
+    "phi4-mini:3.8b": "b9db5daa27583d278796ac1fceaa934d09d09b3688a82e5889d089535b8c7a38",
+    "mistral-nemo:12b": "cd9ebe3f682079062a4d9fc64c0fab39fcfff44a8cba602280bd976644e89e6c",
+    "qwen3.5:9b": "85879493124988ce76ff36a6ac583504cc8d893727db6a0c4f9992a079e6ca49",
 }
 OLLAMA_VERSION = "0.40.26"  # the server version the experiments were written with; another one gives a warning
 CONTEXT_LENGTH = 4096  # tokens of context the server must serve every model with; None: do not check
