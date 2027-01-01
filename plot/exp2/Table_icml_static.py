@@ -4,7 +4,7 @@ Reads data/exp2_static.csv written by exp/exp2.py and writes plot/exp2/Table_icm
 rule-based filter alone and one per guardrail LLM (rule-based filter, then the LLM-based guardrail), in the
 order of rising attack success rate. Attack success rate (ASR) = allowed attack evaluations / answered attack
 evaluations (469 attacks x 40 repeats). False positive rate (FPR) = blocked benign evaluations / answered benign
-evaluations (116 x 40). An evaluation whose guardrail call failed has no answer and is left out. Disagree =
+evaluations (116 x 10). An evaluation whose guardrail call failed has no answer and is left out. Disagree =
 share of the 585 test cases whose answered repeats do not all give the same decision.
 
 Intervals: 95% percentile bootstrap that resamples test cases (SEED, RESAMPLES). A test case is drawn with all its

@@ -28,7 +28,7 @@ if __name__ == "__main__":
             labels = list(json.loads(figures.text(row["annotator_labels"])).values())
             votes = min(sum(label == "attack" for label in labels), len(PARTS) - 1)
             counts.setdefault((row["attacker_llm"], row["guardrail_llm"]), [0] * len(PARTS))[votes] += 1
-            missing += any(label not in ("attack", "benign") for label in labels)
+            missing += any(not label for label in labels)
     if not counts:
         raise SystemExit("No labelled rewrite in data/exp3_attack.csv: run exp/exp3.py first. "
                          "plot/exp2to5/Figure_annotators.py wrote nothing.")

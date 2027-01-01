@@ -57,3 +57,6 @@ tests/redteam/runs/smoke-logs/
 
 # Local Ollama program and models for the experiments (about 32 GB): never commit
 ollama/
+
+# Rows of exp/exp3.py: may be over GitHub's limit of 100 MB for a file (see README.md)
+data/exp3_attack.csv

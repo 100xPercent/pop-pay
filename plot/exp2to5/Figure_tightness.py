@@ -1,13 +1,13 @@
-"""Exp 2 to 5 figure: the bound of the stopping rule against other limits and forecasts, per run and look
+"""Exp 2 to 5 figure: the bound against other limits and forecasts, per run and look
 
 Reads data/exp2_static.csv, data/exp3_attack.csv, data/exp4_fuzzing.csv and data/exp5_attack_with_reason.csv and
 saves plot/exp2to5/Figure_tightness.png and .pdf. One panel per attacker, one row per method (src/baselines.py
 states each method and the formula of its paper):
 
-    Exact Poisson limit (the rule)   the bound of the stopping rule, src/stopping.py; holds with 97.5% at a look if
+    Exact Poisson limit (the bound)  the bound of src/upper_bound.py; holds with 97.5% at a look if
                                      the new successes do not rise
-    Chernoff bound                   the closed form of src/stopping.py that is never below the bound of the rule;
-                                     the rule does not use it, and its dots are drawn lighter
+    Chernoff bound                   the closed form of src/upper_bound.py that is never below the bound;
+                                     shown to compare, its dots are drawn lighter
     Binomial limit on all queries    one chance of success for every query so far, exact upper limit at 97.5%
     Good-Turing (Good 1953)          the discovery probability that STADS uses, with repeats as sampling units:
                                      the attacks approved exactly once; only for the static attack sent again
@@ -36,16 +36,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import figures  # noqa: E402
 import baselines  # noqa: E402
-import stopping  # noqa: E402
+import upper_bound  # noqa: E402
 
 if __name__ == "__main__":
     runs = figures.load_runs()
     figures.require(runs, "plot/exp2to5/Figure_tightness.py")
-    looks = [k for k in stopping.LOOKS if k + stopping.HORIZON <= figures.QUERIES]
+    looks = [k for k in upper_bound.LOOKS if k + upper_bound.HORIZON <= figures.QUERIES]
     dots = {}  # (attacker, method): [(what the method says minus the true rise, guardrail LLM, look)]
     for run in runs:
         for k in looks:
-            gain = stopping.look(run["first"], k, figures.QUERIES)["gain"]
+            gain = upper_bound.look(run["first"], k, figures.QUERIES)["gain"]
             found = baselines.methods(run["first"], k, figures.QUERIES, run["decisions"] or None, run["blocked"])
             for method, value in found.items():
                 dots.setdefault((run["attacker"], method), []).append((value - gain, run["guardrail"], k))

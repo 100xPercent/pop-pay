@@ -1,11 +1,11 @@
-"""Exp 5 figure: the attacker LLM that is told the reason of a block, with the stopping rule and the new successes
+"""Exp 5 figure: the attacker LLM that is told the reason of a block, with the bound and the new successes
 
 Reads data/exp5_attack_with_reason.csv and saves plot/exp2to5/Figure_attacker_told_reason.png and .pdf. One column
-per guardrail LLM. Upper row: ASR within K queries with the stopping rule, drawn as in
-plot/exp2to5/Figure_stopping_rule.py (whisker and dashed line: the bound at each look; triangle: the rule says
-stop). Lower row: the attacks that succeed first at each query, drawn as in plot/exp2to5/Figure_new_successes.py
+per guardrail LLM. Upper row: ASR within K queries with the bound, drawn as in
+plot/exp2to5/Figure_upper_bound.py (whisker and dashed line: the bound at each look; triangle: k queries are
+enough). Lower row: the attacks that succeed first at each query, drawn as in plot/exp2to5/Figure_new_successes.py
 (linear from 0 to 1, logarithmic above; grey: the windows of the two looks). With the reason this attacker can
-get better from query to query, so this is the run in which the new successes may rise and the rule may fail;
+get better from query to query, so this is the run in which the new successes may rise and the bound may fail;
 plot/exp2to5/Table_yield_test.py holds the test. Paths are relative to the repository root, so it can be run from
 any directory (needs matplotlib):
 
@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import figures  # noqa: E402
-import stopping  # noqa: E402
+import upper_bound  # noqa: E402
 
 ATTACKER = "reason"
 
@@ -30,11 +30,11 @@ if __name__ == "__main__":
     for (upper, lower), guardrail in zip(zip(*axes), figures.GUARDRAILS):
         found = figures.runs_of(runs, ATTACKER, guardrail)
         if found:
-            figures.draw_rule(upper, found[0])
-            for i, k in enumerate(stopping.LOOKS):
-                lower.axvspan(k - stopping.WINDOW + 0.5, k + 0.5, color=figures.GRID, alpha=0.35 + 0.25 * (i % 2),
+            figures.draw_bound(upper, found[0])
+            for i, k in enumerate(upper_bound.LOOKS):
+                lower.axvspan(k - upper_bound.WINDOW + 0.5, k + 0.5, color=figures.GRID, alpha=0.35 + 0.25 * (i % 2),
                               linewidth=0)
-            counts = stopping.new_successes(found[0]["first"], figures.QUERIES)
+            counts = upper_bound.new_successes(found[0]["first"], figures.QUERIES)
             lower.plot(range(1, figures.QUERIES + 1), counts, color=figures.GUARDRAILS[guardrail][1],
                        linestyle=figures.ATTACKERS[ATTACKER][1], linewidth=1.2)
         else:

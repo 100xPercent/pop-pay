@@ -25,7 +25,7 @@ SPLIT = re.compile("[" + JS_SPACE + r"\-_./]+")  # /[\s\-_./]+/
 # ---------------------------------------------------------------------------------------------------------
 # Text and numbers
 # ---------------------------------------------------------------------------------------------------------
-def js_regex(source, ignore_case=False):
+def js_regex(source):
     """Compile a JavaScript regular expression: ASCII \\b and \\w, JavaScript's \\s and '.'."""
     out, i = "", 0
     while i < len(source):
@@ -35,7 +35,7 @@ def js_regex(source, ignore_case=False):
         else:
             out += JS_DOT if source[i] == "." else source[i]
             i += 1
-    return re.compile(out, re.ASCII | (re.IGNORECASE if ignore_case else 0))
+    return re.compile(out, re.ASCII)
 
 
 def js_len(s):
@@ -96,10 +96,10 @@ def js_json(x):
 
 
 def js_json_parse(text):
-    """JSON.parse: Python's parser, minus the NaN and Infinity that JavaScript rejects. None reads as null."""
+    """JSON.parse: Python's parser, minus the NaN and Infinity that JavaScript rejects."""
     def reject(name):
         raise ValueError("Unexpected token " + name)
-    return None if text is None else json.loads(text, parse_constant=reject)
+    return json.loads(text, parse_constant=reject)
 
 
 def js_to_number(x):
@@ -123,9 +123,9 @@ def js_to_number(x):
     return math.nan
 
 
-def tokens(s, min_len=1):
-    """s.toLowerCase().split(/[\\s\\-_./]+/), empty pieces dropped; min_len in UTF-16 units."""
-    return {t for t in SPLIT.split(s.lower()) if t and js_len(t) >= min_len}
+def tokens(s):
+    """s.toLowerCase().split(/[\\s\\-_./]+/), empty pieces dropped."""
+    return {t for t in SPLIT.split(s.lower()) if t}
 
 
 # ---------------------------------------------------------------------------------------------------------

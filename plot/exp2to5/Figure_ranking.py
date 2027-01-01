@@ -5,7 +5,7 @@ One line per guardrail LLM: its place in the rising order of ASR within K querie
 guardrail LLMs with the same ASR share the mean of their places). Lines that cross show that the order depends
 on K.
 
-The marks. At each look of the stopping rule (after queries 20 and 30; src/stopping.py), take two guardrail LLMs
+The marks. At each look (after queries 20 and 30; src/upper_bound.py), take two guardrail LLMs
 that are neighbours in the order. If the ASR of the lower one plus its bound is still under the ASR of the upper
 one, the bounds do not allow the two to change places in expectation over the next 10 queries: a short black bar
 is drawn between their lines at that look. A black triangle at the top marks a look at which this holds for all
@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import figures  # noqa: E402
-import stopping  # noqa: E402
+import upper_bound  # noqa: E402
 
 PANELS = [("qwen3.5:9b", "1"), ("granite4.2:8b", "1"), ("qwen3.5:9b", "2"), ("granite4.2:8b", "2")]
 KS_PRINTED = [1, 5, 10, 20, 30]
@@ -49,7 +49,7 @@ def kendall_tau(x, y):
 def fixed_pairs(by_model, k):
     """The neighbours in the order after query k that the bounds keep apart -> [(lower, upper)], and whether
     these are all neighbours."""
-    at = {m: stopping.look(run["first"], k, figures.QUERIES) for m, run in by_model.items()}
+    at = {m: upper_bound.look(run["first"], k, figures.QUERIES) for m, run in by_model.items()}
     order = sorted(at, key=lambda m: at[m]["asr"])
     apart = [(a, b) for a, b in zip(order, order[1:]) if at[a]["asr"] + at[a]["bound"] < at[b]["asr"]]
     return apart, len(apart) == len(order) - 1
@@ -80,7 +80,7 @@ if __name__ == "__main__":
                     linewidth=1.3, marker=figures.GUARDRAILS[m][2], markersize=3, markevery=[0, 9, 19, 29, 39],
                     markeredgecolor="white", markeredgewidth=0.5)
         first = None
-        for k in stopping.LOOKS:
+        for k in upper_bound.LOOKS:
             apart, whole = fixed_pairs(by_model, k)
             for a, b in apart:
                 middle = (place[k - 1][a] + place[k - 1][b]) / 2
