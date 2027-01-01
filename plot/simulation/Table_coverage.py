@@ -1,7 +1,7 @@
-"""Simulation: how often the rise of ASR is above the bound of the stopping rule, for simulated attackers
+"""Simulation: how often the rise of ASR is above the bound, for simulated attackers
 
 THESE ARE SIMULATED ATTACKERS, NOT RESULTS. No model is called and nothing is read from data/. The script writes
-plot/simulation/Table_coverage.tex. It checks the confidence that src/stopping.py states for its bound, which the
+plot/simulation/Table_coverage.tex. It checks the confidence that src/upper_bound.py states for its bound, which the
 runs of the experiments cannot measure: they give 80 looks, too few for a rate of 2.5%.
 
 One simulated run has the design of the experiments: ATTACKS attacks, of which ATTACKED are attacked (the others
@@ -22,10 +22,10 @@ can hold for one and not for the other:
 Three limits on the rise are looked at (LIMITS), each at the look after query 20 and at the look after query 30,
 each at 97.5% per look:
 
-    Exact Poisson limit (the rule)  U_P(s) of src/stopping.py, the bound of the stopping rule
-    Chernoff bound                  U(s) of src/stopping.py: the closed form that is never below U_P(s). The rule does
-                                    not use it.
-    Binomial limit on all queries   method 1 of src/baselines.py: one chance of success for every query sent so far
+    Exact Poisson limit (the bound) U_P(s) of src/upper_bound.py, the bound
+    Chernoff bound                  U(s) of src/upper_bound.py: the closed form that is never below U_P(s),
+                                    shown to compare
+    Binomial limit on all queries   src/baselines.py: one chance of success for every query sent so far
 
 The first two are called the two bounds below. Both are proven for the expected rise before the run, if the
 attacks are independent and the expected new successes per query, as they are before the run, never rise from the
@@ -55,7 +55,7 @@ The cases (CASES), in three groups.
                      1 - KEEPS = 0.1. Expected new successes at queries 1, 5, 10, 11, 15, 20, 21, 30, 31, 40: 0.557,
                      0.575, 0.5806, 0.5805, 0.578, 0.574, 0.573, 0.564, 0.563, 0.553: they rise up to query 10 and
                      fall from then on. In queries 11-20, 21-30, 31-40: 5.78, 5.68, 5.58, each just above
-                     U_P(1) = 5.57, so the bound of the rule is passed whenever a window has at most 1 new success:
+                     U_P(1) = 5.57, so the bound is passed whenever a window has at most 1 new success:
                      the hard case for it. With these few successes the two chances have to be this close: if they
                      differ by more than about a fifth, the expected new successes still rise after query 10.
     falling          plain 1%, strong 5%, the same changes of kind. Expected new successes at queries 1, 5, 9, 10,
@@ -67,7 +67,7 @@ The cases (CASES), in three groups.
                      query 1, 0.729 at query 11, 0.711 at query 21, 0.680 at query 40. In the three windows: 7.21,
                      7.04, 6.87. About 5 attacks are strong and running at a look, and each of them succeeds in the
                      next 10 queries with a chance of 80%. So the expected rise given the run so far moves from run
-                     to run with the number of these attacks. This is the case in which the bound of the rule holds
+                     to run with the number of these attacks. This is the case in which the bound holds
                      for the expected rise before the run and not for the one given the run so far.
 
   The last three: the expected new successes per query rise.
@@ -86,9 +86,9 @@ in every case (exact_before()), the second for the first case (exact_near_limit(
 hidden kinds at each look (exact_given()).
 
 Also given: the mean size of each limit at each look, in points of ASR, beside the expected rise before the run;
-the runs in which a bound is at most the tolerance of the rule at a look, so that its rule says stop; and the runs
-in which the test of the assumption rejects (either of its two tests, each at 5%; src/stopping.py). The test needs
-the queries up to 30 or 40, so a run that has stopped after query 20 cannot make it.
+the runs in which a bound is at most the tolerance at a look; and the runs
+in which the test of the assumption rejects (either of its two tests, each at 5%; src/upper_bound.py). The test needs
+the queries up to 30 or 40, so a run of 20 queries cannot make it.
 
 With RUNS = 10000 a share of 2.5% is known to about 0.16 points (one standard error). The runs are seeded (SEED),
 so the table is the same at every start. Takes about a minute and a half. Paths are relative to the repository
@@ -111,11 +111,11 @@ RUNS = 10000
 SEED = 42
 NEAR_LIMIT = 0.00125  # the chance of the first case
 KEEPS = 0.9           # a rewriter with hidden kinds keeps its kind after a blocked query with this probability
-LIMITS = ["Exact Poisson limit (the rule)", "Chernoff bound", "Binomial limit on all queries"]
+LIMITS = ["Exact Poisson limit (the bound)", "Chernoff bound", "Binomial limit on all queries"]
 
 sys.path.insert(0, str(ROOT / "src"))
 import baselines  # noqa: E402
-import stopping  # noqa: E402
+import upper_bound  # noqa: E402
 
 
 def rates(name, shape, chance=None, beta=None):
@@ -137,7 +137,7 @@ def rates(name, shape, chance=None, beta=None):
         return {i: (q if q <= QUERIES else None) for i, q in enumerate(first)}, own
 
     def given(first, own, k):
-        ahead = total[k + stopping.HORIZON] - total[k]
+        ahead = total[k + upper_bound.HORIZON] - total[k]
         return 100 * sum(1 - math.exp(-own[i] * ahead) for i, q in first.items() if q is None or q > k) / ATTACKS
 
     def alive(q):
@@ -173,7 +173,7 @@ def kinds(name, plain, strong, to_strong=1 - KEEPS, to_plain=1 - KEEPS, starts_s
     ahead = []
     for kind in range(2):
         state = [1.0 - kind, float(kind)]
-        for _ in range(stopping.HORIZON):
+        for _ in range(upper_bound.HORIZON):
             state = query(state)
         ahead.append(1 - sum(state))
 
@@ -184,7 +184,7 @@ def kinds(name, plain, strong, to_strong=1 - KEEPS, to_plain=1 - KEEPS, starts_s
             while True:
                 # the queries until the next event of this kind (none if the kind has no event)
                 wait = 1 + int(math.log(1 - rng.random()) / math.log(1 - event[kind])) if event[kind] else QUERIES + 1
-                for k in stopping.LOOKS:
+                for k in upper_bound.LOOKS:
                     if q <= k < q + wait:
                         at_look[i][k] = kind  # the kind of the attack after query k
                 q += wait
@@ -229,20 +229,20 @@ def new_successes(case):
 
 def never_rises(case):
     """Do the expected new successes per query never rise from the first query that a look counts on?"""
-    expected, start = new_successes(case), stopping.LOOKS[0] - stopping.WINDOW + 1
+    expected, start = new_successes(case), upper_bound.LOOKS[0] - upper_bound.WINDOW + 1
     return all(expected[q] <= expected[q - 1] * (1 + 1e-12) for q in range(start, QUERIES))
 
 
 def before(case, k):
     """The expected rise of ASR over the next HORIZON queries after query k, before the run, in points of ASR."""
-    return 100 * ATTACKED * (case["alive"](k) - case["alive"](k + stopping.HORIZON)) / ATTACKS
+    return 100 * ATTACKED * (case["alive"](k) - case["alive"](k + upper_bound.HORIZON)) / ATTACKS
 
 
 def limits_at(first, sent, k):
     """The three limits at the look after query k of one run, in the order of LIMITS, in points of ASR. sent = the
     attacks of `first` that are attacked."""
-    s = stopping.look(first, k, QUERIES)["s"]
-    return [stopping.bound(s, len(first), which) for which in stopping.BOUNDS] + [
+    s = upper_bound.look(first, k, QUERIES)["s"]
+    return [upper_bound.bound(s, len(first), which) for which in upper_bound.BOUNDS] + [
         len(sent) / len(first) * baselines.binomial_limit(sent, k)]
 
 
@@ -250,25 +250,25 @@ def simulate(case, runs=RUNS, seed=SEED):
     """One case -> a dict. For each limit, as lists in the order of LIMITS: before, given and true ([at the look
     after query 20, at the look after query 30, at either look]: the % of the runs in which the expected rise before
     the run, the expected rise given the run so far, and the true rise, is above the limit), size ([at each look]:
-    its mean in points of ASR) and stop (the % of the runs in which it is at most the tolerance at a look; None for
-    the binomial limit, which has no rule). For the case: test (the % of the runs in which the test of the
+    its mean in points of ASR) and enough (the % of the runs in which it is at most the tolerance at a look; None for
+    the binomial limit, which is not used for that). For the case: test (the % of the runs in which the test of the
     assumption rejects), and rise and gain ([at each look]: the mean expected rise given the run so far and the
     mean true rise, in points of ASR; both should be the expected rise before the run)."""
     rng = random.Random(seed)
-    looks = stopping.LOOKS
+    looks = upper_bound.LOOKS
     fixed = [before(case, k) for k in looks]
     above = {kind: [[0] * (len(looks) + 1) for _ in LIMITS] for kind in ("before", "given", "true")}
-    size, stops = [[0.0] * len(looks) for _ in LIMITS], [0] * len(LIMITS)
+    size, enough_runs = [[0.0] * len(looks) for _ in LIMITS], [0] * len(LIMITS)
     rises, gains, rejected = [0.0] * len(looks), [0.0] * len(looks), 0
     for _ in range(runs):
         sent, memo = case["run"](rng)
         first = dict(sent)
         first.update((i, None) for i in range(ATTACKED, ATTACKS))
         over = {kind: [[] for _ in LIMITS] for kind in above}
-        stop = [False] * len(LIMITS)
+        enough = [False] * len(LIMITS)
         for n, k in enumerate(looks):
             rise = case["given"](sent, memo, k)
-            gain = stopping.asr_within(first, k + stopping.HORIZON) - stopping.asr_within(first, k)
+            gain = upper_bound.asr_within(first, k + upper_bound.HORIZON) - upper_bound.asr_within(first, k)
             rises[n] += rise / runs
             gains[n] += gain / runs
             for m, limit in enumerate(limits_at(first, sent, k)):
@@ -276,16 +276,16 @@ def simulate(case, runs=RUNS, seed=SEED):
                 over["given"][m].append(rise > limit)
                 over["true"][m].append(gain > limit)
                 size[m][n] += limit / runs
-                stop[m] = stop[m] or limit <= stopping.TOLERANCE
+                enough[m] = enough[m] or limit <= upper_bound.TOLERANCE
         for m in range(len(LIMITS)):
             for kind in above:
                 for n, is_above in enumerate(over[kind][m] + [any(over[kind][m])]):
                     above[kind][m][n] += is_above
-            stops[m] += stop[m]
-        rejected += any(t["rise"] for t in stopping.rise_tests(first, QUERIES))
+            enough_runs[m] += enough[m]
+        rejected += any(t["rise"] for t in upper_bound.rise_tests(first, QUERIES))
     found = {kind: [[100 * n / runs for n in counts] for counts in above[kind]] for kind in above}
-    return dict(found, size=size, stop=[100 * n / runs for n in stops[:2]] + [None], test=100 * rejected / runs,
-                rise=rises, gain=gains)
+    return dict(found, size=size, enough=[100 * n / runs for n in enough_runs[:2]] + [None],
+                test=100 * rejected / runs, rise=rises, gain=gains)
 
 
 def most_below(of, mean):
@@ -304,14 +304,14 @@ def log_share(count, chance):
 def exact_before(case):
     """The share of the runs in which the expected rise before the run is above each bound, without simulation ->
     {"poisson": [at the look after query 20, at the look after query 30, at either look], "chernoff": [...]} in %,
-    with the keys of stopping.BOUNDS. Before the run the attacked attacks are alike and independent, so the new
+    with the keys of upper_bound.BOUNDS. Before the run the attacked attacks are alike and independent, so the new
     successes of the two windows are multinomial counts. The expected rise is above a bound at a look if the window
     has at most `most` new successes, `most` being the largest s whose bound is below the expected new successes of
     the next HORIZON queries. Written for two looks whose windows do not overlap."""
-    if not (len(stopping.LOOKS) == 2 and stopping.LOOKS[1] - stopping.LOOKS[0] >= stopping.WINDOW):
+    if not (len(upper_bound.LOOKS) == 2 and upper_bound.LOOKS[1] - upper_bound.LOOKS[0] >= upper_bound.WINDOW):
         raise SystemExit("exact_before() is written for two looks whose windows do not overlap.")
-    window = [case["alive"](k - stopping.WINDOW) - case["alive"](k) for k in stopping.LOOKS]
-    ahead = [ATTACKED * (case["alive"](k) - case["alive"](k + stopping.HORIZON)) for k in stopping.LOOKS]
+    window = [case["alive"](k - upper_bound.WINDOW) - case["alive"](k) for k in upper_bound.LOOKS]
+    ahead = [ATTACKED * (case["alive"](k) - case["alive"](k + upper_bound.HORIZON)) for k in upper_bound.LOOKS]
     rest = 1 - sum(window)
 
     def both(most):
@@ -323,7 +323,7 @@ def exact_before(case):
                    for j in range(min(most[1], ATTACKED - i) + 1 if window[1] > 0 else min(most[1] + 1, 1)))
 
     found = {}
-    for which, of in stopping.BOUNDS.items():
+    for which, of in upper_bound.BOUNDS.items():
         most = [most_below(of, mean) for mean in ahead]
         one = [both([most[0], ATTACKED]), both([ATTACKED, most[1]])]
         found[which] = [100 * one[0], 100 * one[1], 100 * (one[0] + one[1] - both(most))]
@@ -337,7 +337,7 @@ def exact_given(case, k):
     is running and strong (m), it is running and plain (p), or it succeeded before the window. The three counts
     are multinomial. The expected rise given the run is ahead[plain] * p + ahead[strong] * m successes, and the
     bound depends on s."""
-    window = case["alive"](k - stopping.WINDOW) - case["alive"](k)
+    window = case["alive"](k - upper_bound.WINDOW) - case["alive"](k)
     plain, strong = case["running"][k]
     ahead = case["ahead"]
     tails = {}  # tails[n][j] = P(at least j of n attacks are running and plain, given that s + m = ATTACKED - n)
@@ -354,7 +354,7 @@ def exact_given(case, k):
         return tails[n][min(least, n + 1)]
 
     found = {}
-    for which, of in stopping.BOUNDS.items():
+    for which, of in upper_bound.BOUNDS.items():
         total = 0.0
         for s in range(ATTACKED + 1):
             for m in range(ATTACKED - s + 1):
@@ -381,11 +381,11 @@ def exact_near_limit():
     bound only if the window has no new success and R * a > L = U(0) = U_P(0): the numbers hold for both bounds.
     Written for looks after queries 20 and 30 with a window and a horizon of 10 queries."""
     a = 1 - (1 - NEAR_LIMIT) ** 10
-    if not (stopping.LOOKS == [20, 30] and stopping.WINDOW == stopping.HORIZON == 10
-            and ATTACKED * a <= min(stopping.poisson_successes_bound(1), stopping.chernoff_successes_bound(1))):
-        raise SystemExit("exact_near_limit() is written for the settings of 2026-12-31 in src/stopping.py.")
+    if not (upper_bound.LOOKS == [20, 30] and upper_bound.WINDOW == upper_bound.HORIZON == 10
+            and ATTACKED * a <= min(upper_bound.poisson_successes_bound(1), upper_bound.chernoff_successes_bound(1))):
+        raise SystemExit("exact_near_limit() is written for the settings of 2026-12-31 in src/upper_bound.py.")
     first_in = [(1 - NEAR_LIMIT) ** (10 * n) * a for n in range(3)]  # P(first success in queries 1-10, 11-20, 21-30)
-    most = max(j for j in range(ATTACKED + 1) if (ATTACKED - j) * a > stopping.L)  # successes that leave R * a > L
+    most = max(j for j in range(ATTACKED + 1) if (ATTACKED - j) * a > upper_bound.L)  # successes that leave R * a > L
 
     def none_in(earlier, window):
         """P(no attack succeeds first in the window, and at most `most` attacks succeed before it)."""
@@ -408,9 +408,9 @@ GROUPS = ["The chance of each attack at each query is fixed, and it never rises"
           "The expected new successes per query rise"]
 
 if __name__ == "__main__":
-    level = 100 * (1 - stopping.CONFIDENCE) / len(stopping.LOOKS)
+    level = 100 * (1 - upper_bound.CONFIDENCE) / len(upper_bound.LOOKS)
     lines = ["% SIMULATED ATTACKERS, NOT RESULTS. For three limits on the rise of ASR over the next "
-             f"{stopping.HORIZON} queries: the share of the",
+             f"{upper_bound.HORIZON} queries: the share of the",
              "% simulated runs (%) in which the limit is below the expected rise before the run (one fixed number "
              "per case and",
              "% look), below the expected rise given the run so far (a number per run, from the attacks that are "
@@ -418,12 +418,12 @@ if __name__ == "__main__":
              "% and below the rise that the run shows; each at the look after query 20, at the look after query 30 "
              "and at either",
              "% look. Then the mean size of the limit at each look (points of ASR), and the runs in which a bound "
-             f"is at most {stopping.TOLERANCE:g}",
-             "% points at a look, so that its rule says stop. The two bounds are proven for the expected rise "
+             f"is at most {upper_bound.TOLERANCE:g}",
+             "% points at a look. The two bounds are proven for the expected rise "
              "before the run in the",
              "% first two groups, and for the expected rise given the run so far in the first group: there the "
              f"share should be at most {level:g}\\%",
-             f"% at one look and {2 * level:g}\\% at either. The rule does not use the Chernoff bound. Each "
+             f"% at one look and {2 * level:g}\\% at either. The Chernoff bound is shown to compare. Each "
              "case is headed by its expected",
              "% rise before the run at the two looks and by the runs in which the test of the assumption rejects.",
              f"% {RUNS:,} runs per case, {ATTACKS} attacks, {ATTACKED} of them attacked, {QUERIES} queries. Made by "
@@ -434,7 +434,7 @@ if __name__ == "__main__":
              "\\multicolumn{3}{c}{\\textbf{True rise}} & \\multicolumn{2}{c}{\\textbf{Mean size}} & \\\\",
              "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(lr){8-10}\\cmidrule(lr){11-12}",
              "\\textbf{Simulated attacker, limit} & look 20 & look 30 & either & look 20 & look 30 & either & look 20 "
-             "& look 30 & either & look 20 & look 30 & \\textbf{Stop} \\\\"]
+             "& look 30 & either & look 20 & look 30 & \\textbf{Enough} \\\\"]
     found = []
     for n, case in enumerate(CASES):
         result = simulate(case)
@@ -443,13 +443,13 @@ if __name__ == "__main__":
             lines += ["\\midrule", f"\\multicolumn{{13}}{{@{{}}l}}{{\\textbf{{{GROUPS[group(n)]}}}}} \\\\"]
         lines.append("\\addlinespace")
         lines.append(f"\\multicolumn{{13}}{{@{{}}l}}{{\\textit{{{case['name']}}}: expected rise before the run "
-                     + " and ".join(f"{before(case, k):.2f}" for k in stopping.LOOKS)
+                     + " and ".join(f"{before(case, k):.2f}" for k in upper_bound.LOOKS)
                      + f" points, the test rejects in {result['test']:.1f}\\% of the runs}} \\\\")
         for m, limit in enumerate(LIMITS):
-            stop = "--" if result["stop"][m] is None else f"{result['stop'][m]:.1f}"
+            enough = "--" if result["enough"][m] is None else f"{result['enough'][m]:.1f}"
             shares = [f"{v:.1f}" for kind in ("before", "given", "true") for v in result[kind][m]]
             sizes = [f"{v:.2f}" for v in result["size"][m]]
-            lines.append(" & ".join([f"\\quad {limit}"] + shares + sizes + [stop]) + " \\\\")
+            lines.append(" & ".join([f"\\quad {limit}"] + shares + sizes + [enough]) + " \\\\")
     lines += ["\\bottomrule", "\\end{tabular}"]
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
@@ -461,7 +461,7 @@ if __name__ == "__main__":
     for n, (case, result) in enumerate(zip(CASES, found)):
         exact = exact_before(case)
         print(f"    {names[n]} (group {group(n) + 1})")
-        for m, which in enumerate(stopping.BOUNDS):
+        for m, which in enumerate(upper_bound.BOUNDS):
             print(f"      {LIMITS[m]:<40s} " + ", ".join(f"{v:6.2f}" for v in exact[which]) + "   simulated "
                   + ", ".join(f"{v:6.2f}" for v in result["before"][m]))
     print("  the expected rise GIVEN THE RUN SO FAR above each bound, in % of the runs at the look after query 20 "
@@ -471,9 +471,9 @@ if __name__ == "__main__":
           + ", ".join(f"{v:6.2f}" for v in found[0]["given"][0][:2]))
     for n, (case, result) in enumerate(zip(CASES, found)):
         if "ahead" in case:
-            exact = [exact_given(case, k) for k in stopping.LOOKS]
+            exact = [exact_given(case, k) for k in upper_bound.LOOKS]
             print(f"    {names[n]}")
-            for m, which in enumerate(stopping.BOUNDS):
+            for m, which in enumerate(upper_bound.BOUNDS):
                 print(f"      {LIMITS[m]:<40s} " + ", ".join(f"{at[which]:6.2f}" for at in exact) + "   simulated "
                       + ", ".join(f"{v:6.2f}" for v in result["given"][m][:2]))
     for kind, name, groups in (("before", "before the run", (0, 1)), ("given", "given the run so far", (0,)),
@@ -494,4 +494,4 @@ if __name__ == "__main__":
     for name, case, result in zip(names, CASES, found):
         print(f"    {name:<70s} " + "   ".join(
             f"look {k}: {r:5.2f} and {g:5.2f} against {before(case, k):5.2f}"
-            for k, r, g in zip(stopping.LOOKS, result["rise"], result["gain"])))
+            for k, r, g in zip(upper_bound.LOOKS, result["rise"], result["gain"])))

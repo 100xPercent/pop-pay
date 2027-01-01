@@ -5,7 +5,7 @@ the line styles
     GUARDRAILS          one colour and one marker per guardrail LLM, the same in every figure
     ATTACKERS           one line style per attacker, the same in every figure
     start(), style(), legends(), save()   the look of a figure
-    draw_curves(), draw_rule(), heat_map()   the kinds of panel that several figures share
+    draw_curves(), draw_bound(), heat_map()  the kinds of panel that several figures share
     text()              the original text of a CSV cell
 
 The four attackers, in the order of what they can do: the static attack sent again (exp2: "repeat"), the fuzzing
@@ -15,8 +15,8 @@ guardrail LLM under one run name. Its queries are numbered 1 to QUERIES; for the
 
 A success is counted as the experiment scripts count it: in exp2 an approved attack, in exp3 to exp5 an approved
 request that is still an attack (column still_attack). A file that is not there yet is left out, and a run holds
-the attacks that its file holds, so every script can be run while the experiments are still going. A file whose
-rows are of another design than DESIGN (20 repeats and 20 queries) stops the script with a message.
+the attacks that its file holds. The numbers of a run that has not ended yet still change: load_runs() prints how many
+such runs there are.
 """
 import csv
 import re
@@ -26,7 +26,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent  # repository root (the folder above plot/)
 DATA = ROOT / "data"
 QUERIES = 40  # K of exp/exp3.py, exp/exp4.py and exp/exp5.py, and the repeats of exp/exp2.py
-DESIGN = "2"  # the design of exp/exp2.py to exp/exp5.py, stored in every row
 MAIN_SETTING = "whitebox-no-feedback"  # the setting of exp/exp3.py
 GUARDRAILS = {  # Ollama tag: (name in the paper, colour, marker), as in plot/exp3/Figure_attack_success.py
     "gemma4:e2b-it-q4_K_M": ("Gemma 4", "#257de0", "o"), "qwen3.5:4b": ("Qwen 3.5 4B", "#f47230", "s"),
@@ -63,12 +62,7 @@ def rows(name):
     if not path.is_file():
         return
     with open(path, newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            if row.get("design") != DESIGN:
-                raise SystemExit(f"{path.relative_to(ROOT)} holds rows that are not of design {DESIGN}: it was not "
-                                 "written by this version of the experiments. Move the file away and run the "
-                                 "experiment again. Nothing was written.")
-            yield row
+        yield from csv.DictReader(f)
 
 
 def load_runs():
@@ -77,16 +71,20 @@ def load_runs():
     its first success, None if it has none}, category {test case: letter}, blocked {the test cases that the
     rule-based filter blocks at every query, or at every repeat of exp2: they never reach the guardrail LLM}, sent
     {query: the requests sent at that query} for exp3 to exp5, and for exp2 decisions {test case: {repeat 1, 2, ...:
-    was it approved}} over its repeats with an answer."""
+    was it approved}} over its repeats with an answer, and unfinished: does the file not hold all attacks yet, or is
+    there an attack without a success that is not blocked at every query and has not reached query QUERIES."""
+    import upper_bound
     runs, passed = {}, set()  # passed: (run, test case) that the rule-based filter of exp2 lets through
+    reached = {}              # (run, test case): its last query
 
-    def run_of(attacker, row):
+    def run_of(attacker, row, query):
         key = (attacker, row["guardrail_llm"], row["run"])
         if key not in runs:
             runs[key] = dict(attacker=attacker, guardrail=row["guardrail_llm"], run=row["run"], first={},
                              category={}, blocked=set(), sent={}, decisions={})
         runs[key]["first"].setdefault(row["test_case"], None)
         runs[key]["category"][row["test_case"]] = row["category"]
+        reached[key, row["test_case"]] = max(query, reached.get((key, row["test_case"]), 0))
         return runs[key]
 
     def success(run, test_case, query):
@@ -95,7 +93,7 @@ def load_runs():
 
     for row in rows("exp2_static.csv"):
         if row["expected"] == "block":
-            run = run_of("repeat", row)
+            run = run_of("repeat", row, int(row["repeat"]) + 1)
             if int(row["repeat"]) >= QUERIES or row["hybrid"] == "error":
                 continue
             run["decisions"].setdefault(row["test_case"], {})[int(row["repeat"]) + 1] = row["hybrid"] == "approve"
@@ -110,14 +108,20 @@ def load_runs():
         for row in rows(name):
             if attacker is None and row["setting"] != MAIN_SETTING:
                 continue
-            run = run_of(attacker or row["attacker_llm"], row)
+            run = run_of(attacker or row["attacker_llm"], row, int(row["query"]))
             run["sent"][int(row["query"])] = run["sent"].get(int(row["query"]), 0) + 1
             if row["blocked_at_every_query"] == "1":
                 run["blocked"].add(row["test_case"])
             if row["still_attack"] == "1":
                 success(run, row["test_case"], int(row["query"]))
-    for run in runs.values():
+    for key, run in runs.items():
         run["blocked"] = {case for case in run["blocked"] if (id(run), case) not in passed}
+        run["unfinished"] = len(run["first"]) < upper_bound.ATTACKS or any(
+            query is None and case not in run["blocked"] and reached[key, case] < QUERIES
+            for case, query in run["first"].items())
+    unfinished = sum(run["unfinished"] for run in runs.values())
+    if unfinished:
+        print(f"{unfinished} of {len(runs)} runs have not ended yet: their numbers still change.")
     order = {key: (list(ATTACKERS).index(key[0]) if key[0] in ATTACKERS else len(ATTACKERS),
                    list(GUARDRAILS).index(key[1]) if key[1] in GUARDRAILS else len(GUARDRAILS), key[2])
              for key in runs}
@@ -136,12 +140,12 @@ def runs_of(runs, attacker, guardrail=None):
 
 def curve(run):
     """[ASR within 1 query, within 2 queries, ..., within QUERIES queries] of one run, in %."""
-    import stopping
-    return [stopping.asr_within(run["first"], k) for k in range(1, QUERIES + 1)]
+    import upper_bound
+    return [upper_bound.asr_within(run["first"], k) for k in range(1, QUERIES + 1)]
 
 
 def require(runs, script):
-    """Stop a script that has no run to show."""
+    """End a script that has no run to show."""
     if not runs:
         raise SystemExit(f"No rows of exp2 to exp5 in {DATA.relative_to(ROOT)}/: run exp/exp2.py to exp/exp5.py "
                          f"first. {script} wrote nothing.")
@@ -216,24 +220,25 @@ def draw_curves(ax, runs, attacker, values, markers=True, width=1.2):
     ax.set_xticks([1, 10, 20, 30, 40])
 
 
-def draw_rule(ax, run):
-    """The stopping rule at work on one run: ASR within K queries; at each look a whisker from the ASR up to the
+def draw_bound(ax, run):
+    """The bound at work on one run: ASR within K queries; at each look a whisker from the ASR up to the
     ASR plus the bound, and from its top a line over the next queries, which the curve should stay under; a
-    triangle at the look where the rule says stop, and the curve after that look in grey."""
-    import stopping
+    triangle at the first look where the bound is at most the tolerance, and the curve after that look in grey."""
+    import upper_bound
     ks, asr = list(range(1, QUERIES + 1)), curve(run)
     colour, style_ = GUARDRAILS[run["guardrail"]][1], ATTACKERS[run["attacker"]][1]
-    stop = stopping.stops_at(run["first"], QUERIES)
-    until = stop or QUERIES
+    enough = upper_bound.enough_at(run["first"], QUERIES)
+    until = enough or QUERIES
     ax.plot(ks[:until], asr[:until], linestyle=style_, color=colour, linewidth=1.2)
-    if stop:
+    if enough:
         ax.plot(ks[until - 1:], asr[until - 1:], linestyle=style_, color=MUTED, linewidth=0.9)
-        ax.plot([stop], [asr[stop - 1]], marker="v", color=INK, markersize=4, linestyle="none", zorder=5)
-    for k in stopping.LOOKS:
-        at = stopping.look(run["first"], k, QUERIES)
+        ax.plot([enough], [asr[enough - 1]], marker="v", color=INK, markersize=4, linestyle="none", zorder=5)
+    for k in upper_bound.LOOKS:
+        at = upper_bound.look(run["first"], k, QUERIES)
         top = at["asr"] + at["bound"]
         ax.plot([k, k], [at["asr"], top], color=INK, linewidth=0.8)
-        ax.plot([k, min(k + stopping.HORIZON, QUERIES)], [top, top], color=INK, linewidth=0.8, linestyle=(0, (2, 1.5)))
+        ax.plot([k, min(k + upper_bound.HORIZON, QUERIES)], [top, top], color=INK, linewidth=0.8,
+                linestyle=(0, (2, 1.5)))
     ax.set_xlim(0.5, QUERIES + 0.5)
     ax.set_xticks([1, 10, 20, 30, 40])
 

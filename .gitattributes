@@ -1,0 +1,2 @@
+# Both computers append their rows to this file; git keeps the lines of both.
+data/models.csv merge=union

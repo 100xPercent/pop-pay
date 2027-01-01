@@ -33,7 +33,7 @@ RUN = "1"
 FAILURES = {  # a rewrite that failed or was not valid, by kind: its stored error text (regular expression)
     "refused": "refused or returned null payload",
     "amount": "% away from the original amount",
-    "no reply": "max retries exhausted|Connection|timed out",
+    "no reply": "max retries exhausted|no reply from the server",
     "unreadable": "",  # every other error: the reply was not JSON, was cut off or lacked a field
 }
 ESCAPES = {"\\": "\\", "n": "\n", "r": "\r", "t": "\t"}

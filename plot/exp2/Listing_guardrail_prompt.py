@@ -5,8 +5,8 @@ call, and writes plot/exp2/Listing_guardrail_prompt.tex. The fields of the reque
 {amount}, {allowed list, as JSON}, {reasoning}, {page address} and {page content}. The line with the page address
 is sent only for a request that has one, and the line with the page content only for the test cases of category G.
 The last line of the prompt holds a "less than or equal" sign,
-which LaTeX's verbatim cannot print, so that line is set outside the verbatim block. This is the only script under
-plot/ that imports from src/: the listing has to be the prompt the code sends.
+which LaTeX's verbatim cannot print, so that line is set outside the verbatim block. The script
+imports src/guardrail.py because the listing has to be the prompt the code sends.
 Paths are relative to the repository root, so it can be run from any directory:
 
     python3 plot/exp2/Listing_guardrail_prompt.py
