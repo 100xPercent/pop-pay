@@ -59,10 +59,13 @@ if __name__ == "__main__":
     runs = figures.load_runs()
     figures.require(runs, "plot/exp2to5/Figure_ranking.py")
     plt = figures.start()
-    fig, axes = plt.subplots(2, 2, figsize=(6.75, 4.1), sharex=True, sharey=True)
+    there = {(run["attacker"], run["run"]) for run in runs}
+    panels = PANELS if there & set(PANELS[2:]) else PANELS[:2]  # one row of panels while there is no second run
+    fig, axes = plt.subplots(len(panels) // 2, 2, figsize=(6.75, 2.05 * len(panels) / 2), sharex=True, sharey=True,
+                             squeeze=False)
     ks = list(range(1, figures.QUERIES + 1))
     printed = []
-    for ax, (attacker, name) in zip(axes.flat, PANELS):
+    for ax, (attacker, name) in zip(axes.flat, panels):
         by_model = {run["guardrail"]: run for run in figures.runs_of(runs, attacker) if run["run"] == name}
         ax.set_title(f"{figures.ATTACKERS[attacker][0]}, run {name}")
         ax.set_ylim(len(figures.GUARDRAILS) + 0.5, 0.3)

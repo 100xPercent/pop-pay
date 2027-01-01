@@ -25,8 +25,11 @@ if __name__ == "__main__":
     runs = [run for run in figures.load_runs() if run["attacker"] != "repeat"]
     figures.require(runs, "plot/exp2to5/Figure_upper_bound.py")
     plt = figures.start()
-    fig, axes = plt.subplots(len(ROWS), len(figures.GUARDRAILS), figsize=(6.75, 8.4), sharex=True, sharey=True)
-    for row, (attacker, name) in zip(axes, ROWS):
+    there = {(run["attacker"], run["run"]) for run in runs}
+    rows = [row for row in ROWS if row[1] == "1" or row in there]  # a second run has a row only if it was made
+    fig, axes = plt.subplots(len(rows), len(figures.GUARDRAILS), figsize=(6.75, 1.2 * len(rows)), sharex=True,
+                             sharey=True)
+    for row, (attacker, name) in zip(axes, rows):
         for ax, guardrail in zip(row, figures.GUARDRAILS):
             found = [run for run in figures.runs_of(runs, attacker, guardrail) if run["run"] == name]
             if found:

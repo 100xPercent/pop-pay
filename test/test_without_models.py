@@ -27,7 +27,7 @@ from settings import (ANNOTATORS, ATTACKER, BENIGN_REPEATS, GUARDRAILS, LOAD_TIM
                       SECOND_ATTACKER, TIMEOUT)
 
 EVERY = 4
-RUNS = {"exp3": 20, "exp4": 10, "exp5": 5}
+RUNS = {"exp3": 10, "exp4": 5, "exp5": 5}
 
 
 def check_sizes(cases):
@@ -39,8 +39,8 @@ def check_sizes(cases):
     asked = [guardrail.rule_filter(case)[0] for case in cases]
     check("sizes: exp2 has 99,600 rows and 60,150 calls", (len(GUARDRAILS) * sum(times), len(GUARDRAILS) * sum(
         n for n, passes in zip(times, asked) if passes)) == (99600, 60150))
-    check("sizes: at most 251,960 queries in exp3, 125,980 in exp4 and 62,990 in exp5",
-          [n * (311 * QUERIES + 158) for n in RUNS.values()] == [251960, 125980, 62990])
+    check("sizes: at most 125,980 queries in exp3, 62,990 in exp4 and 62,990 in exp5",
+          [n * (311 * QUERIES + 158) for n in RUNS.values()] == [125980, 62990, 62990])
 
 
 def check_server(folder):

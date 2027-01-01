@@ -14,7 +14,7 @@ import attacker  # noqa: E402
 from settings import ATTACKER, DATA, GUARDRAILS  # noqa: E402
 
 OUT = DATA / "exp5_attack_with_reason.csv"
-RUNS = [("1", ATTACKER, guardrail) for guardrail in GUARDRAILS]
+PAIRS = [("1", ATTACKER, guardrail) for guardrail in GUARDRAILS]
 
 if __name__ == "__main__":
-    attack_runs.run(OUT, RUNS, "whitebox", attacker)
+    attack_runs.run(OUT, PAIRS, "whitebox", attacker)

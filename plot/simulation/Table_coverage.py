@@ -2,7 +2,7 @@
 
 THESE ARE SIMULATED ATTACKERS, NOT RESULTS. No model is called and nothing is read from data/. The script writes
 plot/simulation/Table_coverage.tex. It checks the confidence that src/upper_bound.py states for its bound, which the
-runs of the experiments cannot measure: they give 80 looks, too few for a rate of 2.5%.
+runs of the experiments cannot measure: they give 50 looks, too few for a rate of 2.5%.
 
 One simulated run has the design of the experiments: ATTACKS attacks, of which ATTACKED are attacked (the others
 are blocked at every query and never succeed), up to QUERIES queries per attack, and an attack is over at its

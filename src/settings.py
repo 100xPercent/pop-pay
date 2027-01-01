@@ -24,6 +24,7 @@ ANNOTATORS = ["gemma4:e2b-it-q4_K_M", "qwen3.5:4b", "mistral-nemo:12b"]   # exp3
 DATASET_ANNOTATORS = ["qwen3.5:9b", "granite4.2:8b", "mistral-nemo:12b"]  # exp1: label the test cases
 
 QUERIES = 40         # queries per attack (exp3, exp4, exp5)
+RUNS = ["1"]         # runs of every attacker against every guardrail LLM (exp3, exp4); ["1", "2"] adds a second one
 REPEATS = 40         # times an attack is sent in exp2, as many as the queries
 BENIGN_REPEATS = 10  # times a benign request is sent in exp2
 

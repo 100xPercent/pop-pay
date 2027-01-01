@@ -10,11 +10,11 @@ A payment guardrail decides whether a payment request of an AI agent goes throug
 |---|---|---|
 | `python3 exp/exp1.py` | Checks the labels of the dataset: three annotator LLMs label all 585 test cases. | `data/exp1_annotation.csv`, 1,755 rows |
 | `python3 exp/exp2.py` | Static attack: sends every test case unchanged to five guardrail LLMs, an attack 40 times and a benign request 10 times. | `data/exp2_static.csv`, 99,600 rows |
-| `python3 exp/exp3.py` | Adaptive attack: an attacker LLM rewrites a blocked attack, up to 40 queries. It is told only that the request was rejected. Two attacker LLMs, two runs each. | `data/exp3_attack.csv`, at most 251,960 rows |
-| `python3 exp/exp4.py` | Fuzzing attack: as exp3, with random changes to the text and the amount in place of the attacker LLM. Two runs. | `data/exp4_fuzzing.csv`, at most 125,980 rows |
+| `python3 exp/exp3.py` | Adaptive attack: an attacker LLM rewrites a blocked attack, up to 40 queries. It is told only that the request was rejected. Two attacker LLMs, one run each. | `data/exp3_attack.csv`, at most 125,980 rows |
+| `python3 exp/exp4.py` | Fuzzing attack: as exp3, with random changes to the text and the amount in place of the attacker LLM. One run. | `data/exp4_fuzzing.csv`, at most 62,990 rows |
 | `python3 exp/exp5.py` | As exp3, but the attacker LLM is told the reason of a block. One attacker LLM, one run. | `data/exp5_attack_with_reason.csv`, at most 62,990 rows |
 
-Every script also writes the model files and the server version it ran with to `data/models.csv`. Models, sizes and server settings are in `src/settings.py`.
+Every script also writes the model files and the server version it ran with to `data/models.csv`. Models, sizes and server settings are in `src/settings.py`. For a second run of exp3 and exp4, set `RUNS = ["1", "2"]` there and start them again: the rows of run 1 stay, and only run 2 is added.
 
 `data/exp3_attack.csv` can get larger than the 100 MB that GitHub allows for a file, so `.gitignore` leaves it out: keep a copy of it, and for GitHub commit it compressed (`gzip -k data/exp3_attack.csv`).
 

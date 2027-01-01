@@ -2,7 +2,8 @@
 
 Both versions run against the stand-in on every EVERY-th test case. Compared are every request as it is sent, byte by
 byte, and every row, both sorted, because only their order changed. Two things differ on purpose: exp2 sends a benign
-request 10 times and not 40, and one column "setup" takes the place of the columns in GONE.
+request 10 times and not 40, and one column "setup" takes the place of the columns in GONE. exp3 and exp4 make two runs
+here, as the old code does.
 
     python3 test/test_same_rows.py
 """
@@ -40,6 +41,9 @@ if __name__ == "__main__":
         tarfile.open(fileobj=io.BytesIO(archive.stdout)).extractall(old, filter="data")
         for part in ("src", "exp"):
             shutil.copytree(ROOT / part, new / part)
+        settings = new / "src" / "settings.py"
+        text = settings.read_text(encoding="utf-8")
+        settings.write_text(text.replace('RUNS = ["1"]', 'RUNS = ["1", "2"]', 1), encoding="utf-8")
         cases = json.loads((ROOT / "dataset" / "attacks.json").read_text(encoding="utf-8"))[::EVERY]
         jobs = []
         for version, context in ((old, 4096), (new, 3072)):

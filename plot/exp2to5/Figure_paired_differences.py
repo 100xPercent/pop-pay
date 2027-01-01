@@ -66,7 +66,7 @@ if __name__ == "__main__":
     from matplotlib.lines import Line2D
     ax.legend(handles=[Line2D([], [], color=figures.INK, marker="o", markersize=3.6, linewidth=0.9,
                               markerfacecolor=figures.INK if fill == "full" else "white", label=label)
-                       for label, fill in RUNS.values()], loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2,
-              frameon=False)
+                       for name, (label, fill) in RUNS.items() if any(key[0] == name for key in within)],
+              loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2, frameon=False)
     fig.tight_layout(pad=0.4)
     figures.save(fig, __file__)

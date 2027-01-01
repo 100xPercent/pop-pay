@@ -23,8 +23,8 @@ import upper_bound  # noqa: E402
 
 AT_A_TIME = 16  # scripts
 TAKEN_OUT = {"exp2_static.csv": {"guardrail_llm": "phi4-mini:3.8b"},  # file: the run that is taken out
-             "exp3_attack.csv": {"attacker_llm": "granite4.2:8b", "run": "2", "guardrail_llm": "mistral-nemo:12b"},
-             "exp4_fuzzing.csv": {"run": "2", "guardrail_llm": "qwen3.5:4b"},
+             "exp3_attack.csv": {"attacker_llm": "granite4.2:8b", "guardrail_llm": "mistral-nemo:12b"},
+             "exp4_fuzzing.csv": {"guardrail_llm": "qwen3.5:4b"},
              "exp5_attack_with_reason.csv": {"guardrail_llm": "gemma4:e2b-it-q4_K_M"}}
 NEEDS_EXP5 = "plot/exp2to5/Figure_attacker_told_reason.py"
 
@@ -50,12 +50,12 @@ def check_rows(folder):
             if row["still_attack"] == "1":
                 counted.setdefault((attacker or row["attacker_llm"], row["guardrail_llm"], row["run"]), {}).setdefault(
                     row["test_case"], []).append(int(row["query"]))
-    check("rows: 40 runs, of 469 attacks each",
-          len(runs) == 40 and all(len(run["first"]) == upper_bound.ATTACKS for run in runs), f"{len(runs)} runs")
+    check("rows: 25 runs, of 469 attacks each",
+          len(runs) == 25 and all(len(run["first"]) == upper_bound.ATTACKS for run in runs), f"{len(runs)} runs")
     check("rows: every run has ended", not any(run["unfinished"] for run in runs))
     per_attacker = {a: len(figures.runs_of(runs, a)) for a in figures.ATTACKERS}
-    check("rows: 5 runs of the static attack, 10 of fuzzing, 10 of each attacker LLM, 5 with the reason",
-          list(per_attacker.values()) == [5, 10, 10, 10, 5], str(per_attacker))
+    check("rows: 5 runs of the static attack, 5 of fuzzing, 5 of each attacker LLM, 5 with the reason",
+          list(per_attacker.values()) == [5, 5, 5, 5, 5], str(per_attacker))
     blocked = {a: sorted({len(run["blocked"]) for run in figures.runs_of(runs, a)}) for a in figures.ATTACKERS}
     check("rows: the rule-based filter blocks 195 attacks at every repeat of the static attack and 158 at every query "
           "of the other attackers", list(blocked.values()) == [[195], [158], [158], [158], [158]], str(blocked))
@@ -63,7 +63,7 @@ def check_rows(folder):
                == sent[(run["attacker"], run["guardrail"], run["run"], k)]
                for run in runs if run["attacker"] != "repeat" for k in upper_bound.LOOKS]
     check("rows: the queries that the binomial limit counts are the rows of the attacks that are sent",
-          len(queries) == 70 and all(queries), f"{sum(queries)} of {len(queries)} looks")
+          len(queries) == 40 and all(queries), f"{sum(queries)} of {len(queries)} looks")
     sums = looks = enough = 0
     for run in runs:
         own = counted.get((run["attacker"], run["guardrail"], run["run"]), {})
@@ -105,7 +105,7 @@ def check_unfinished(folder):
         done = subprocess.run([sys.executable, "-B", folder / script], capture_output=True, text=True)
         stars = (folder / script).with_suffix(".tex").read_text(encoding="utf-8").count("$^{*}$")
         check(f"{script}: two runs in which one attack has not reached its last query get the star and the line",
-              stars == 2 and "2 of 40 runs have not ended yet" in done.stdout, f"{stars} stars {done.stderr[-300:]}")
+              stars == 2 and "2 of 25 runs have not ended yet" in done.stdout, f"{stars} stars {done.stderr[-300:]}")
 
 
 def write(path, rows):
