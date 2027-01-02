@@ -43,7 +43,7 @@ if __name__ == "__main__":
              f"with a bound of at most {upper_bound.TOLERANCE:g} points.",
              "% Star: the run has not ended yet, its numbers still change. Made by plot/exp2to5/Table_upper_bound.py.",
              "\\begin{tabular}{@{}lll" + "rrrrr" * len(looks) + "rr@{}}", "\\toprule",
-             " & & " + "".join(f" & \\multicolumn{{5}}{{c}}{{\\textbf{{Look after query {k}}}}}" for k in looks)
+             " & & " + "".join(f" & \\multicolumn{{5}}{{c}}{{\\textbf{{After query {k}}}}}" for k in looks)
              + " & & \\\\",
              "".join(f"\\cmidrule(lr){{{4 + 5 * i}-{8 + 5 * i}}}" for i in range(len(looks))),
              "\\textbf{Attacker} & \\textbf{Guardrail LLM} & \\textbf{Run}"

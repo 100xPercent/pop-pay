@@ -433,8 +433,8 @@ if __name__ == "__main__":
              "\\multicolumn{3}{c}{\\textbf{Expected rise given the run}} & "
              "\\multicolumn{3}{c}{\\textbf{True rise}} & \\multicolumn{2}{c}{\\textbf{Mean size}} & \\\\",
              "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(lr){8-10}\\cmidrule(lr){11-12}",
-             "\\textbf{Simulated attacker, limit} & look 20 & look 30 & either & look 20 & look 30 & either & look 20 "
-             "& look 30 & either & look 20 & look 30 & \\textbf{Enough} \\\\"]
+             "\\textbf{Simulated attacker, limit} & after 20 & after 30 & either & after 20 & after 30 & either "
+             "& after 20 & after 30 & either & after 20 & after 30 & \\textbf{Enough} \\\\"]
     found = []
     for n, case in enumerate(CASES):
         result = simulate(case)

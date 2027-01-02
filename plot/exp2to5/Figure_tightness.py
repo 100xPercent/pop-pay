@@ -76,7 +76,7 @@ if __name__ == "__main__":
     marks = [Line2D([], [], color=colour, marker=marker, markersize=4, linewidth=0, label=name)
              for name, colour, marker in figures.GUARDRAILS.values()]
     marks += [Line2D([], [], color=figures.INK, marker="o", markersize=4, linewidth=0, markeredgewidth=0.8,
-                     markerfacecolor=figures.INK if k == looks[0] else "white", label=f"Look after query {k}")
+                     markerfacecolor=figures.INK if k == looks[0] else "white", label=f"After query {k}")
               for k in looks]
     fig.legend(handles=marks, loc="lower center", ncol=len(marks), frameon=False, handlelength=1, columnspacing=1.2,
                labelcolor=figures.INK)
